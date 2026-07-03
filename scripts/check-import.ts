@@ -121,7 +121,7 @@ const main = async () => {
     const [createdPayee] = await db.select().from(payees).where(eq(payees.name, newPayeeName)).limit(1);
     assert(createdPayee?.source === "csv_import", "Import-created payee should retain source metadata.");
     assert(createdPayee.createdByImportBatchId === batch.id, "Import-created payee should reference its batch.");
-    assert(await account.getBalance() === "114.50", "Balance should include imported transactions.");
+    assert(await account.getBalance() === "124.50", "Balance should include cleared imported transactions and ignore entered transactions.");
 
     await db.insert(transactions).values({
       accountId: account.id,
@@ -161,7 +161,7 @@ const main = async () => {
         await db
           .select({ id: transactions.id })
           .from(transactions)
-          .where(and(eq(transactions.accountId, account.id), isNull(transactions.statementId)))
+          .where(and(eq(transactions.accountId, account.id), isNull(transactions.statementId), eq(transactions.status, "cleared")))
       ).map((row) => row.id)
     });
 

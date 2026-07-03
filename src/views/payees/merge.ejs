@@ -1,0 +1,36 @@
+<section class="page-header">
+  <h1>Merge Payees</h1>
+  <p>Choose the payee that should remain after references are consolidated.</p>
+</section>
+
+<form method="post" action="/payees/merge" class="form">
+  <% selectedPayeeIds.forEach((id) => { %>
+    <input type="hidden" name="selectedPayeeIds" value="<%= id %>">
+  <% }) %>
+
+  <fieldset class="radio-group merge-survivor-options">
+    <legend>Surviving Payee</legend>
+    <% summary.candidates.forEach((payee) => { %>
+      <label class="checkbox">
+        <input type="radio" name="survivorId" value="<%= payee.id %>" required>
+        <span data-merge-survivor-option-name><%= payee.name %><%= payee.active ? "" : " (Archived)" %></span>
+      </label>
+    <% }) %>
+  </fieldset>
+
+  <div class="merge-confirmation">
+    <strong>Merge <%= summary.candidates.length %> Payees into <span data-merge-survivor-name>the selected Payee</span>?</strong>
+    <p>This will update all references to the selected Payees. Transactions, future commitments, scenario items, and saved transactions will keep their financial history. This action cannot be undone.</p>
+    <dl>
+      <div><dt>Transactions</dt><dd><%= summary.referenceCounts.transactions %></dd></div>
+      <div><dt>Future Commitments</dt><dd><%= summary.referenceCounts.futureCommitments %></dd></div>
+      <div><dt>Scenario Adjustments</dt><dd><%= summary.referenceCounts.scenarioAdjustments %></dd></div>
+      <div><dt>Saved Transactions</dt><dd><%= summary.referenceCounts.savedTransactions %></dd></div>
+    </dl>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" data-confirm="Merge selected payees? This action cannot be undone.">Merge Selected</button>
+    <a class="button secondary-button" href="/payees">Cancel</a>
+  </div>
+</form>

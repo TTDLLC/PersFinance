@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { payees } from "../db/schema.js";
+import { getMergeSummary, mergePayees } from "../services/entityMerge.service.js";
 import { firstValidationMessage, payeeSchema } from "../validation/forms.js";
 import { archiveToggleHref } from "./archiveToggle.js";
 
@@ -94,4 +95,30 @@ export const archivePayee = async (req: Request, res: Response) => {
   await db.update(payees).set({ active: false, updatedAt: new Date() }).where(eq(payees.id, req.params.id));
   req.flash("success", "Payee archived. Historical transactions keep their payee.");
   res.redirect("/payees");
+};
+
+export const reviewPayeeMerge = async (req: Request, res: Response) => {
+  try {
+    const summary = await getMergeSummary("payee", req.body.selectedPayeeIds);
+    res.render("layout", {
+      title: "Merge Payees",
+      view: "payees/merge",
+      summary,
+      selectedPayeeIds: summary.candidates.map((payee) => payee.id)
+    });
+  } catch (error) {
+    req.flash("error", error instanceof Error ? error.message : "Unable to start payee merge.");
+    res.redirect("/payees");
+  }
+};
+
+export const confirmPayeeMerge = async (req: Request, res: Response) => {
+  try {
+    const result = await mergePayees(req.body.selectedPayeeIds, req.body.survivorId);
+    req.flash("success", `${result.mergedAwayIds.length} payee(s) merged into ${result.survivor.name}.`);
+    res.redirect("/payees?showArchived=true");
+  } catch (error) {
+    req.flash("error", error instanceof Error ? error.message : "Unable to merge payees.");
+    res.redirect("/payees");
+  }
 };

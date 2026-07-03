@@ -1,25 +1,32 @@
 <section class="page-header row">
   <div><h1>Payees</h1><p>Names available when creating and editing transactions.</p></div>
-  <a class="button" href="/payees/new">New Payee</a>
+  <div class="form-actions">
+    <a class="button" href="/payees/new">New Payee</a>
+    <a class="button secondary-button" href="<%= archiveToggleHref %>"><%= showArchived ? "Hide Archived" : "Show Archived" %></a>
+  </div>
 </section>
 
-<div class="filter-bar">
-  <a class="button secondary-button" href="<%= archiveToggleHref %>"><%= showArchived ? "Hide Archived" : "Show Archived" %></a>
-</div>
+<form method="post" action="/payees/merge/review" data-merge-selection-form>
+  <div class="bulk-toolbar">
+    <span class="hint" data-merge-selection-count>Select two or more payees to merge.</span>
+    <button type="submit" class="secondary-button" data-merge-selection-submit disabled>Merge Selected</button>
+  </div>
 
-<table>
-  <thead><tr><th>Name</th><th>Notes</th><th>Status</th><th></th></tr></thead>
-  <tbody>
-    <% if (!payees.length) { %>
-      <tr><td class="empty-state" colspan="4">No payees match the current filter.</td></tr>
-    <% } %>
-    <% payees.forEach((payee) => { %>
-      <tr class="<%= payee.active ? "" : "muted" %>">
-        <td><%= payee.name %></td>
-        <td><%= payee.notes || "" %></td>
-        <td><span class="status"><%= payee.active ? "Active" : "Archived" %></span></td>
-        <td class="actions"><a class="small-button" href="/payees/<%= payee.id %>/edit">Edit</a></td>
-      </tr>
-    <% }) %>
-  </tbody>
-</table>
+  <table>
+    <thead><tr><th class="select-column"><span class="visually-hidden">Select</span></th><th>Name</th><th>Notes</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      <% if (!payees.length) { %>
+        <tr><td class="empty-state" colspan="5">No payees match the current filter.</td></tr>
+      <% } %>
+      <% payees.forEach((payee) => { %>
+        <tr class="<%= payee.active ? "" : "muted" %>">
+          <td class="select-column"><input type="checkbox" name="selectedPayeeIds" value="<%= payee.id %>" data-merge-selection></td>
+          <td><%= payee.name %></td>
+          <td><%= payee.notes || "" %></td>
+          <td><span class="status"><%= payee.active ? "Active" : "Archived" %></span></td>
+          <td class="actions"><a class="small-button" href="/payees/<%= payee.id %>/edit">Edit</a></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</form>

@@ -22,6 +22,7 @@ import {
   updateAccountRegisterTransaction,
   voidAccountRegisterTransaction
 } from "../controllers/accountRegister.controller.js";
+import { createSavedTransactionFromRegister } from "../controllers/savedTransactions.controller.js";
 import { showAccountForecast } from "../controllers/accountForecast.controller.js";
 import {
   confirmTransactionImport,
@@ -53,6 +54,7 @@ accountsRoutes.post("/:accountId/imports/confirm", confirmTransactionImport);
 accountsRoutes.post("/:accountId/imports/:batchId/delete", deleteTransactionImportBatch);
 accountsRoutes.get("/:accountId/register/new", newAccountRegisterTransaction);
 accountsRoutes.post("/:accountId/register", createAccountRegisterTransaction);
+accountsRoutes.post("/:accountId/register/saved-transactions", createSavedTransactionFromRegister);
 accountsRoutes.post("/:accountId/register/status", bulkUpdateRegisterStatus);
 accountsRoutes.get("/:accountId/register/transfers/new", newTransfer);
 accountsRoutes.post("/:accountId/register/transfers", createAccountTransfer);

@@ -96,6 +96,7 @@ document.querySelectorAll("[data-commitment-kind-form]").forEach((form) => {
 document.querySelectorAll("[data-register-entry-form]").forEach((form) => {
   const transactionFields = [...form.querySelectorAll("[data-register-transaction-field]")];
   const transferFields = [...form.querySelectorAll("[data-register-transfer-field]")];
+  const transactionSubmitButtons = [...form.querySelectorAll("[data-register-transaction-submit]")];
 
   const setFieldsEnabled = (fields, enabled) => {
     fields.forEach((field) => {
@@ -113,6 +114,10 @@ document.querySelectorAll("[data-register-entry-form]").forEach((form) => {
     form.action = transfer ? form.dataset.transferAction : form.dataset.transactionAction;
     setFieldsEnabled(transactionFields, !transfer);
     setFieldsEnabled(transferFields, transfer);
+    transactionSubmitButtons.forEach((button) => {
+      button.hidden = transfer;
+      button.disabled = transfer;
+    });
   };
 
   syncRegisterEntryKind();
@@ -136,6 +141,38 @@ document.querySelectorAll("[data-auto-submit-filter]").forEach((form) => {
     }
     form.submit();
   });
+});
+
+document.querySelectorAll("[data-merge-selection-form]").forEach((form) => {
+  const checkboxes = [...form.querySelectorAll("[data-merge-selection]")];
+  const submitButton = form.querySelector("[data-merge-selection-submit]");
+  const countText = form.querySelector("[data-merge-selection-count]");
+
+  const syncMergeSelection = () => {
+    const selectedCount = checkboxes.filter((input) => input.checked).length;
+    if (submitButton instanceof HTMLButtonElement) submitButton.disabled = selectedCount < 2;
+    if (countText) {
+      countText.textContent =
+        selectedCount < 2 ? "Select two or more rows to merge." : `${selectedCount} selected for merge.`;
+    }
+  };
+
+  checkboxes.forEach((input) => input.addEventListener("change", syncMergeSelection));
+  syncMergeSelection();
+});
+
+document.querySelectorAll("[data-merge-survivor-name]").forEach((target) => {
+  const form = target.closest("form");
+  if (!(form instanceof HTMLFormElement)) return;
+
+  const syncSurvivorName = () => {
+    const selected = form.querySelector("input[name='survivorId']:checked");
+    const name = selected?.closest("label")?.querySelector("[data-merge-survivor-option-name]")?.textContent?.trim();
+    if (name) target.textContent = name;
+  };
+
+  form.querySelectorAll("input[name='survivorId']").forEach((input) => input.addEventListener("change", syncSurvivorName));
+  syncSurvivorName();
 });
 
 {

@@ -348,6 +348,19 @@ tr:last-child td {
   margin: 0;
 }
 
+.bulk-toolbar {
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+}
+
 .account-type-row th {
   background: #dce7ea;
   color: var(--text);
@@ -368,6 +381,17 @@ tr:last-child td {
 .small-button:hover {
   border-color: var(--accent);
   text-decoration: none;
+}
+
+.primary-small-button {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.primary-small-button:hover {
+  background: var(--accent-dark);
+  color: #ffffff;
 }
 
 .button,
@@ -520,6 +544,11 @@ button:disabled {
 
 .register-field-category {
   grid-column: 1;
+  grid-row: 4;
+}
+
+.register-field-saved-name {
+  grid-column: 2;
   grid-row: 4;
 }
 
@@ -834,6 +863,14 @@ summary {
   border-radius: 0;
 }
 
+.dashboard-panel {
+  margin-bottom: 22px;
+}
+
+.quick-entry-table strong {
+  display: block;
+}
+
 .register-panel {
   overflow: visible;
 }
@@ -911,6 +948,79 @@ summary {
   min-width: 0;
 }
 
+.sort-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.sort-link:hover {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.date-badge {
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  display: inline-grid;
+  min-width: 46px;
+  overflow: hidden;
+  text-align: center;
+}
+
+.date-badge span {
+  background: #edf2f3;
+  color: #405058;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 5px 6px 4px;
+}
+
+.date-badge strong {
+  background: #ffffff;
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
+  padding: 5px 6px 6px;
+}
+
+.register-transaction-cell {
+  min-width: 180px;
+}
+
+.register-transaction-cell strong,
+.register-transaction-cell span {
+  display: block;
+}
+
+.register-transaction-cell span {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+.register-detail-cell {
+  min-width: 150px;
+}
+
+.register-category {
+  color: var(--muted);
+  display: inline-block;
+  font-size: 13px;
+  margin-left: 6px;
+}
+
+.amount-column,
+.balance-column {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.register-balance {
+  font-size: 15px;
+}
+
 .embedded-filter {
   border: 0;
   border-bottom: 1px solid var(--line);
@@ -929,6 +1039,41 @@ summary {
   color: var(--muted);
   font-size: 13px;
   padding: 10px 0;
+}
+
+.merge-survivor-options {
+  margin-bottom: 16px;
+}
+
+.merge-confirmation {
+  background: #fffaf0;
+  border: 1px solid #e7c66a;
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.merge-confirmation p {
+  color: #694f0b;
+  margin: 6px 0 12px;
+}
+
+.merge-confirmation dl {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  margin: 0;
+}
+
+.merge-confirmation dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.merge-confirmation dd {
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0;
 }
 
 .settings-grid {
@@ -1144,7 +1289,8 @@ summary {
   .register-field-from,
   .register-field-amount,
   .register-field-to,
-  .register-field-category {
+  .register-field-category,
+  .register-field-saved-name {
     grid-column: 1 / -1;
     grid-row: auto;
   }

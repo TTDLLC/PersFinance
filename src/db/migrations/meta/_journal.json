@@ -43,6 +43,13 @@
       "when": 1782583200000,
       "tag": "0005_future_commitment_transfers",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1783108800000,
+      "tag": "0006_saved_transactions",
+      "breakpoints": true
     }
   ]
 }

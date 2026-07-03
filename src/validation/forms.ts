@@ -59,6 +59,23 @@ export const transactionSchema = z.object({
   path: ["description"]
 });
 
+export const savedTransactionSchema = z.object({
+  name: requiredText("Name"),
+  accountId: z.string().uuid("An account is required."),
+  payeeId: optionalUuid,
+  categoryId: optionalUuid,
+  defaultAmount: z.preprocess(
+    (value) => (value === "" || value === undefined ? null : value),
+    numberFromForm("Default amount").refine((value) => value !== 0, "Default amount cannot be zero.").nullable()
+  ),
+  description: optionalText,
+  notes: optionalText,
+  displayOrder: z.coerce.number().int().default(0)
+}).refine((value) => Boolean(value.payeeId || value.description), {
+  message: "Payee or Description is required.",
+  path: ["description"]
+});
+
 export const reconciliationSchema = z.object({
   statementDate: requiredDate.refine(validCalendarDate, "A valid statement date is required."),
   endingBalance: numberFromForm("Ending balance"),

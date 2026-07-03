@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { categories, transactions } from "../db/schema.js";
+import { getMergeSummary, mergeCategories } from "../services/entityMerge.service.js";
 import { categorySchema, categoryTypes, firstValidationMessage } from "../validation/forms.js";
 import { archiveToggleHref } from "./archiveToggle.js";
 
@@ -172,4 +173,30 @@ export const archiveCategory = async (req: Request, res: Response) => {
   await db.update(categories).set({ active: false, updatedAt: new Date() }).where(eq(categories.id, req.params.id));
   req.flash("success", usageCount ? `Category archived. ${usageCount} transaction(s) keep this category historically.` : "Category archived.");
   res.redirect("/categories");
+};
+
+export const reviewCategoryMerge = async (req: Request, res: Response) => {
+  try {
+    const summary = await getMergeSummary("category", req.body.selectedCategoryIds);
+    res.render("layout", {
+      title: "Merge Categories",
+      view: "categories/merge",
+      summary,
+      selectedCategoryIds: summary.candidates.map((category) => category.id)
+    });
+  } catch (error) {
+    req.flash("error", error instanceof Error ? error.message : "Unable to start category merge.");
+    res.redirect("/categories");
+  }
+};
+
+export const confirmCategoryMerge = async (req: Request, res: Response) => {
+  try {
+    const result = await mergeCategories(req.body.selectedCategoryIds, req.body.survivorId);
+    req.flash("success", `${result.mergedAwayIds.length} category(s) merged into ${result.survivor.name}.`);
+    res.redirect("/categories?showArchived=true");
+  } catch (error) {
+    req.flash("error", error instanceof Error ? error.message : "Unable to merge categories.");
+    res.redirect("/categories");
+  }
 };

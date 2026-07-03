@@ -79,7 +79,7 @@ const main = async () => {
       amount: -125,
       sourceAccountId: source.id,
       destinationAccountId: destination.id,
-      status: "entered",
+      status: "cleared",
       notes: "Initial transfer"
     });
     let transfer = await getTransfer(transferId);

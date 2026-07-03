@@ -1,12 +1,45 @@
 <section class="page-header row">
   <div>
     <h1>Dashboard</h1>
-    <p>Upcoming operational items for the next 14 days.</p>
+    <p>What needs attention right now.</p>
   </div>
-  <div class="form-actions">
-    <a class="button" href="/commitments/new">New Commitment</a>
-    <a class="button secondary-button" href="/commitments">Future Commitments</a>
+</section>
+
+<section class="table-panel dashboard-panel">
+  <div class="section-heading">
+    <h2>Quick Entry</h2>
   </div>
+  <table class="quick-entry-table">
+    <thead>
+      <tr>
+        <th>Saved Transaction</th>
+        <th>Account</th>
+        <th>Default</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% if (!savedTransactions.length) { %>
+        <tr><td class="empty-state" colspan="4">No saved transactions yet. Create one from a new register entry.</td></tr>
+      <% } %>
+      <% savedTransactions.forEach((item) => { %>
+        <tr>
+          <td>
+            <strong><%= item.name %></strong>
+            <% if (item.payeeName || item.description) { %>
+              <div class="hint"><%= item.payeeName || item.description %></div>
+            <% } %>
+          </td>
+          <td><%= item.accountName || "Unassigned" %></td>
+          <td><%= item.defaultAmount ? accountingMoney(item.defaultAmount) : "" %></td>
+          <td class="actions">
+            <a class="small-button primary-small-button" href="/saved-transactions/<%= item.id %>/enter">Enter</a>
+            <a class="small-button" href="/saved-transactions/<%= item.id %>/edit">Edit</a>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
 </section>
 
 <section class="table-panel">
@@ -48,7 +81,7 @@
           <td class="<%= signedClass(item.amount) %>"><%= accountingMoney(item.amount) %></td>
           <td><span class="status"><%= overdue ? "Overdue" : "Upcoming" %></span></td>
           <td class="actions">
-            <a class="small-button" href="/commitments/<%= item.id %>/enter"><%= overdue ? "Enter" : "Enter Early" %></a>
+            <a class="small-button primary-small-button" href="/commitments/<%= item.id %>/enter">Enter</a>
           </td>
         </tr>
       <% }) %>

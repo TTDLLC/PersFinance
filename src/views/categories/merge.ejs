@@ -1,0 +1,36 @@
+<section class="page-header">
+  <h1>Merge Categories</h1>
+  <p>Choose the category that should remain after references are consolidated.</p>
+</section>
+
+<form method="post" action="/categories/merge" class="form">
+  <% selectedCategoryIds.forEach((id) => { %>
+    <input type="hidden" name="selectedCategoryIds" value="<%= id %>">
+  <% }) %>
+
+  <fieldset class="radio-group merge-survivor-options">
+    <legend>Surviving Category</legend>
+    <% summary.candidates.forEach((category) => { %>
+      <label class="checkbox">
+        <input type="radio" name="survivorId" value="<%= category.id %>" required>
+        <span data-merge-survivor-option-name><%= category.name %><%= category.active ? "" : " (Archived)" %></span>
+      </label>
+    <% }) %>
+  </fieldset>
+
+  <div class="merge-confirmation">
+    <strong>Merge <%= summary.candidates.length %> Categories into <span data-merge-survivor-name>the selected Category</span>?</strong>
+    <p>This will update all references to the selected Categories. Transactions, future commitments, scenario items, and saved transactions will keep their financial history. This action cannot be undone.</p>
+    <dl>
+      <div><dt>Transactions</dt><dd><%= summary.referenceCounts.transactions %></dd></div>
+      <div><dt>Future Commitments</dt><dd><%= summary.referenceCounts.futureCommitments %></dd></div>
+      <div><dt>Scenario Adjustments</dt><dd><%= summary.referenceCounts.scenarioAdjustments %></dd></div>
+      <div><dt>Saved Transactions</dt><dd><%= summary.referenceCounts.savedTransactions %></dd></div>
+    </dl>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" data-confirm="Merge selected categories? This action cannot be undone.">Merge Selected</button>
+    <a class="button secondary-button" href="/categories">Cancel</a>
+  </div>
+</form>

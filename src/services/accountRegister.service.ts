@@ -11,7 +11,11 @@ export const defaultRegisterStatuses: RegisterStatus[] = ["entered", "pending", 
 
 const toNumber = (value: string | number | null | undefined) => Number(value ?? 0);
 
-export const getAccountRegister = async (accountId: string, selectedStatuses: RegisterStatus[] = defaultRegisterStatuses) => {
+export const getAccountRegister = async (
+  accountId: string,
+  selectedStatuses: RegisterStatus[] = defaultRegisterStatuses,
+  sortDirection: "asc" | "desc" = "desc"
+) => {
   const account = await Accounts.getAccount(accountId);
   if (!account) return null;
 
@@ -49,16 +53,20 @@ export const getAccountRegister = async (accountId: string, selectedStatuses: Re
     };
   });
 
+  const displayRows = sortDirection === "desc" ? [...registerRows].reverse() : registerRows;
+
   return {
     account: account.data,
     balance: await account.getBalance({ extended: true }),
     balanceSummary: summary,
     selectedStatuses: statuses,
     allStatusesSelected,
+    sortDirection,
+    nextSortDirection: sortDirection === "desc" ? "asc" : "desc",
     view: allStatusesSelected ? "all" : statuses.join(","),
     statementBalance: toNumber(account.getStatementBalance()),
     displayLastReconciledDate: account.getDisplayStatementDate(),
-    rows: registerRows
+    rows: displayRows
   };
 };
 

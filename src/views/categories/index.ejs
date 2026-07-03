@@ -1,31 +1,38 @@
 <section class="page-header row">
   <div><h1>Categories</h1><p>Drag active categories to change their order. Archived categories remain on historical rows.</p></div>
-  <a class="button" href="/categories/new">New Category</a>
+  <div class="form-actions">
+    <a class="button" href="/categories/new">New Category</a>
+    <a class="button secondary-button" href="<%= archiveToggleHref %>"><%= showArchived ? "Hide Archived" : "Show Archived" %></a>
+  </div>
 </section>
 
-<div class="filter-bar">
-  <a class="button secondary-button" href="<%= archiveToggleHref %>"><%= showArchived ? "Hide Archived" : "Show Archived" %></a>
-</div>
-
 <div class="sort-status" data-category-sort-status aria-live="polite"></div>
-<table>
-  <thead><tr><th class="drag-column"><span class="visually-hidden">Move</span></th><th>Name</th><th>Type</th><th>Status</th><th></th></tr></thead>
-  <tbody>
-    <% if (!categories.length) { %>
-      <tr><td class="empty-state" colspan="5">No categories match the current filter.</td></tr>
-    <% } %>
-    <% categories.forEach((category) => { %>
-      <tr
-        class="<%= category.active ? "sortable-row" : "muted" %>"
-        data-category-id="<%= category.id %>"
-        draggable="<%= category.active ? "true" : "false" %>"
-      >
-        <td class="drag-handle"><%= category.active ? "::" : "" %></td>
-        <td><%= category.name %></td>
-        <td><%= label(category.type) %></td>
-        <td><span class="status"><%= category.active ? "Active" : "Archived" %></span></td>
-        <td class="actions"><a class="small-button" href="/categories/<%= category.id %>/edit">Edit</a></td>
-      </tr>
-    <% }) %>
-  </tbody>
-</table>
+<form method="post" action="/categories/merge/review" data-merge-selection-form>
+  <div class="bulk-toolbar">
+    <span class="hint" data-merge-selection-count>Select two or more categories to merge.</span>
+    <button type="submit" class="secondary-button" data-merge-selection-submit disabled>Merge Selected</button>
+  </div>
+
+  <table>
+    <thead><tr><th class="select-column"><span class="visually-hidden">Select</span></th><th class="drag-column"><span class="visually-hidden">Move</span></th><th>Name</th><th>Type</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      <% if (!categories.length) { %>
+        <tr><td class="empty-state" colspan="6">No categories match the current filter.</td></tr>
+      <% } %>
+      <% categories.forEach((category) => { %>
+        <tr
+          class="<%= category.active ? "sortable-row" : "muted" %>"
+          data-category-id="<%= category.id %>"
+          draggable="<%= category.active ? "true" : "false" %>"
+        >
+          <td class="select-column"><input type="checkbox" name="selectedCategoryIds" value="<%= category.id %>" data-merge-selection></td>
+          <td class="drag-handle"><%= category.active ? "::" : "" %></td>
+          <td><%= category.name %></td>
+          <td><%= label(category.type) %></td>
+          <td><span class="status"><%= category.active ? "Active" : "Archived" %></span></td>
+          <td class="actions"><a class="small-button" href="/categories/<%= category.id %>/edit">Edit</a></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</form>

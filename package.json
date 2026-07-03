@@ -16,6 +16,7 @@
     "test:register": "npm run build && node dist/scripts/check-register.js",
     "test:step2": "npm run build && node dist/scripts/check-step2.js",
     "test:forecast": "npm run build && node dist/scripts/check-forecast.js",
+    "test:merge": "npm run build && node dist/scripts/check-merge.js",
     "test:import": "npm run build && node dist/scripts/check-import.js",
     "test:step4-scenarios": "npm run build && node dist/scripts/check-step4-scenarios.js",
     "test:step4-5-scenario-commitments": "npm run build && node dist/scripts/check-step4-5-scenario-commitments.js",

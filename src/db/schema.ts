@@ -194,6 +194,35 @@ export const transactions = pgTable(
   })
 );
 
+export const savedTransactions = pgTable(
+  "saved_transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    accountId: uuid("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+    payeeId: uuid("payee_id").references(() => payees.id, { onDelete: "set null" }),
+    categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
+    defaultAmount: numeric("default_amount", { precision: 12, scale: 2 }),
+    description: text("description"),
+    notes: text("notes"),
+    displayOrder: integer("display_order").notNull().default(0),
+    active: boolean("active").notNull().default(true),
+    ...timestamps
+  },
+  (table) => ({
+    activeOrderIdx: index("saved_transactions_active_order_idx").on(table.active, table.displayOrder, table.name),
+    accountIdx: index("saved_transactions_account_idx").on(table.accountId),
+    nonzeroDefaultAmountCheck: check(
+      "saved_transactions_nonzero_default_amount_check",
+      sql`${table.defaultAmount} is null or ${table.defaultAmount} <> 0`
+    ),
+    payeeOrDescriptionCheck: check(
+      "saved_transactions_payee_or_description_check",
+      sql`${table.payeeId} is not null or nullif(btrim(${table.description}), '') is not null`
+    )
+  })
+);
+
 export const scenarios = pgTable(
   "scenarios",
   {

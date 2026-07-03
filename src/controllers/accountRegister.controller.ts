@@ -26,6 +26,11 @@ const selectedStatuses = (value: unknown) => {
   return normalizeRegisterStatuses(value);
 };
 
+const sortDirection = (value: unknown) => {
+  const option = Array.isArray(value) ? value[value.length - 1] : value;
+  return option === "asc" ? "asc" : "desc";
+};
+
 const getFormData = async (currentCategoryId?: string | null, currentPayeeId?: string | null) => ({
   categories: await db
     .select()
@@ -56,7 +61,7 @@ const categoryIsSelectable = async (categoryId: string | null, existingCategoryI
 const redirectToRegister = (accountId: string) => `/accounts/${accountId}/register`;
 
 export const showAccountRegister = async (req: Request, res: Response) => {
-  const register = await getAccountRegister(req.params.accountId, selectedStatuses(req.query.status));
+  const register = await getAccountRegister(req.params.accountId, selectedStatuses(req.query.status), sortDirection(req.query.sort));
 
   if (!register) {
     req.flash("error", "Account not found.");

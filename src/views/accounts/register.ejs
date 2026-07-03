@@ -19,6 +19,8 @@
 </section>
 
 <section class="table-panel register-panel">
+  <% const dateParts = (dateValue) => { const [year, month, day] = String(dateValue).split("-").map(Number); const date = new Date(Date.UTC(year, month - 1, day)); return { month: date.toLocaleString("en-US", { month: "short", timeZone: "UTC" }).toUpperCase(), day: String(day).padStart(2, "0") }; }; %>
+  <% const sortParams = new URLSearchParams(); register.selectedStatuses.forEach((status) => sortParams.append("status", status)); sortParams.set("sort", register.nextSortDirection); %>
   <div class="register-sticky">
     <form class="filter-bar embedded-filter register-filter" method="get" action="/accounts/<%= register.account.id %>/register" data-auto-submit-filter>
       <fieldset class="checkbox-group register-status-filter" data-register-status-filter>
@@ -49,34 +51,41 @@
   <thead>
     <tr>
       <th class="select-column"><span class="visually-hidden">Select</span></th>
-      <th>Date</th>
-      <th>Payee</th>
-      <th>Description</th>
-      <th>Category</th>
-      <th>Amount</th>
-      <th>Status</th>
-      <th>Balance</th>
+      <th><a class="sort-link" href="/accounts/<%= register.account.id %>/register?<%= sortParams.toString() %>">Date <%= register.sortDirection === "desc" ? "Newest" : "Oldest" %></a></th>
+      <th>Transaction</th>
+      <th>Details</th>
+      <th class="amount-column">Amount</th>
+      <th class="balance-column">Balance</th>
       <th></th>
     </tr>
   </thead>
   <tbody>
     <% if (!register.rows.length) { %>
-      <tr><td class="empty-state" colspan="9">No transactions in this view.</td></tr>
+      <tr><td class="empty-state" colspan="7">No transactions in this view.</td></tr>
     <% } %>
     <% register.rows.forEach((item) => { %>
+      <% const displayDate = dateParts(item.date); %>
       <tr class="<%= item.status === "void" ? "void-row" : "" %>">
         <td class="select-column">
           <% if (item.canEdit) { %>
             <input form="register-status-form" type="checkbox" name="selectedTransactionIds" value="<%= item.id %>" data-register-transaction>
           <% } %>
         </td>
-        <td><%= item.date %></td>
-        <td><%= item.payeeName || "" %></td>
-        <td><%= item.description || "" %></td>
-        <td><%= item.categoryName || "" %></td>
-        <td class="<%= signedClass(item.amount) %>"><%= accountingMoney(item.amount) %></td>
         <td>
+          <time class="date-badge" datetime="<%= item.date %>">
+            <span><%= displayDate.month %></span>
+            <strong><%= displayDate.day %></strong>
+          </time>
+        </td>
+        <td class="register-transaction-cell">
+          <strong><%= item.payeeName || item.description || "Transaction" %></strong>
+          <% if (item.payeeName && item.description) { %>
+            <span><%= item.description %></span>
+          <% } %>
+        </td>
+        <td class="register-detail-cell">
           <span class="status"><%= label(item.status) %></span>
+          <% if (item.categoryName) { %><span class="register-category"><%= item.categoryName %></span><% } %>
           <% if (item.statementId) { %>
             <span class="statement-linked-indicator" role="img" aria-label="Reconciled" title="Reconciled - Statement-linked">
               <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -86,9 +95,10 @@
             </span>
           <% } %>
         </td>
-        <td>
+        <td class="<%= signedClass(item.amount) %> amount-column"><%= accountingMoney(item.amount) %></td>
+        <td class="balance-column">
           <% if (item.status === "cleared") { %>
-            <span class="<%= signedClass(item.balance) %>"><%= accountingMoney(item.balance) %></span>
+            <span class="<%= signedClass(item.balance) %> register-balance"><%= accountingMoney(item.balance) %></span>
           <% } else { %>
             <span class="muted">&mdash;</span>
           <% } %>

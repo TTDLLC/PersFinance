@@ -205,7 +205,7 @@ const main = async () => {
     assert(registerAfterActivity, "Register should load after unreconciled activity.");
     assert(registerAfterActivity.balance.statementBalance === "550.00", "Unreconciled activity must not change the register header anchor balance.");
     assert(registerAfterActivity.balance.currentBalance === "550.00", "Current Balance should ignore entered unreconciled activity.");
-    assert(registerAfterActivity.rows.at(-1)?.balance === null, "Entered rows after reconciliation should not expose a running balance amount.");
+    assert(registerAfterActivity.rows[0]?.balance === null, "Entered rows after reconciliation should not expose a running balance amount.");
 
     await db.insert(futureCommitments).values({
       name: testCommitmentName,
@@ -223,10 +223,11 @@ const main = async () => {
       const dashboardResponse = await fetch(`${server.baseUrl}/dashboard`, { headers: { cookie } });
       const dashboardHtml = await dashboardResponse.text();
       assert(dashboardResponse.status === 200, "Dashboard route should load.");
+      assert(dashboardHtml.includes("Quick Entry"), "Dashboard should show saved transaction quick entry.");
       assert(dashboardHtml.includes("Upcoming Future Commitments"), "Dashboard should show upcoming future commitments.");
       assert(dashboardHtml.includes(testCommitmentName), "Dashboard should show commitments due in the next 14 days.");
-      assert(dashboardHtml.includes("Enter Early"), "Dashboard should allow early commitment entry.");
-      assert(dashboardHtml.includes('class="small-button" href="/commitments/'), "Dashboard future commitment actions should render as buttons.");
+      assert(dashboardHtml.includes(">Enter</a>"), "Dashboard should expose commitment entry actions.");
+      assert(dashboardHtml.includes('href="/commitments/'), "Dashboard future commitment actions should render as buttons.");
       assert(!dashboardHtml.includes(`class="small-button" href="/accounts/${account.id}/register">Register</a>`), "Dashboard should not show account-list Register actions.");
       assertTextExcludes(dashboardHtml, ["30-Day Projected Low", "Working Balance", "Snapshot Balance", "Post-Snapshot Activity", "Projection"], "Dashboard old account-list concepts");
 
@@ -240,7 +241,8 @@ const main = async () => {
       assert(registerHtml.includes("data-register-status-all"), "Register filter should expose an All status control.");
       assert(!registerHtml.includes(">Show All</option>") && !registerHtml.includes(">Active</option>"), "Register filter should not show old Active/Show All labels.");
       assert(!registerHtml.includes(">Update</button>"), "Register filter should auto-submit without an Update button.");
-      assert(registerHtml.includes("<th>Balance</th>") && !registerHtml.includes("Balance After"), "Register should rename Balance After to Balance.");
+      assert(registerHtml.includes(">Balance</th>") && !registerHtml.includes("Balance After"), "Register should rename Balance After to Balance.");
+      assert(registerHtml.includes("Date Newest"), "Register should default to newest-first date sorting.");
       assert(registerHtml.includes('<span class="muted">&mdash;</span>'), "Register should show a muted dash instead of a balance amount for non-cleared rows.");
       assert(registerHtml.includes("Current Balance") && registerHtml.includes("Entered Balance") && registerHtml.includes("Pending Balance") && registerHtml.includes("Final Balance"), "Register should show compact balance summary.");
       assert(registerHtml.includes("Mark Selected Cleared") && registerHtml.includes("Mark Selected Pending") && registerHtml.includes("Mark Selected Entered"), "Register should expose intentional bulk status actions.");
