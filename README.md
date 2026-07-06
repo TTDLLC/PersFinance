@@ -1,17 +1,27 @@
 # PersFinance
 
-A focused internal personal finance register app. This build centers on factual account information:
+A focused internal personal finance register and planning app. PersFinance
+centers factual account history while keeping future planning and hypothetical
+scenario data separate from actual register rows.
+
+Current core scope:
 
 - Accounts
 - Account register
-- Account-specific CSV transaction import with preview and rollback
+- Account-specific CSV transaction import with preview, duplicate review, and rollback
 - Statements
 - Reconciliation
 - Current Balance
 - Linked account transfers
 - Future commitments with confirmed register entry
+- Baseline account forecasts
+- Scenario metadata, scenario commitments, and forecast overlays
+- Scenario commitment promotion into baseline planning
+- Payee and category management, including merge workflows
 
-Deferred in this pass: projections, forecasting charts, budgets, bill-payment tracking, scenarios, future register views, split transactions, snapshots, dashboard totals, and balance caching.
+Future modules such as budgeting, tags, split transactions, richer reporting,
+future register views, and longer forecast horizons are tracked in the roadmap
+and parking lot.
 
 ## Required Software
 
@@ -76,13 +86,21 @@ http://localhost:3000
 npm run test:balance
 npm run test:register
 npm run test:step2
+npm run test:forecast
+npm run test:merge
 npm run test:import
+npm run test:step4-scenarios
+npm run test:step4-5-scenario-commitments
 npm run test:large-import
 ```
 
 See [Step 1 CSV Import and Foundation Review](docs/STEP_1_IMPORT_AND_FOUNDATION_REVIEW.md) for the supported CSV format, duplicate and payee behavior, rollback rules, validation plan, and scoped operational findings.
 
 See [Step 2 Architecture](docs/STEP_2_ARCHITECTURE.md) for transfer invariants, commitment separation, and the account-assignment expansion path.
+
+See [Step 4 Scenarios](docs/STEP_4_SCENARIOS.md) and [Step 4.5 Scenario Commitments](docs/STEP_4_5_SCENARIO_COMMITMENTS.md) for the current scenario planning and forecast overlay model.
+
+See [Roadmap](docs/ROADMAP.md) and [Parking Lot](docs/PARKING_LOT.md) for current planning, deferred features, and future hardening items.
 
 ## Core Balance Rule
 
