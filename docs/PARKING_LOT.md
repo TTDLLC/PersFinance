@@ -119,8 +119,8 @@ Improve statement workflow and reporting:
 
 ### Forecast Horizon Expansion
 
-Current or recent forecasting had a 730-day limit. Review whether the app should
-support 5-year and/or 10-year forecast windows.
+Forecasting supports fixed ranges from 30 days through 10 years. Review
+performance and chart readability as real data grows.
 
 Consider:
 
@@ -171,7 +171,7 @@ Add goal-planning support:
 
 ### Transaction Tags
 
-Allow transactions to have one or more tags or labels.
+Future enhancements for the initial transaction-tag model.
 
 Examples:
 

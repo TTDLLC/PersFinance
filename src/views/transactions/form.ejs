@@ -2,7 +2,8 @@
 <form method="post" action="<%= transaction.id ? `/transactions/${transaction.id}` : "/transactions" %>" class="form grid-form">
   <label>Date<input type="date" name="date" value="<%= transaction.date || "" %>" required></label>
   <label>Account<select name="accountId" required><option value="">Select account</option><% accounts.forEach((account) => { %><option value="<%= account.id %>" <%= transaction.accountId === account.id ? "selected" : "" %>><%= account.name %></option><% }) %></select></label>
-  <label>Payee
+  <label>Payee<input name="payeeName" value="<%= transaction.payeeName || "" %>" list="transaction-payee-options" placeholder="Type or choose a payee"></label>
+  <label>Existing Payee
     <select name="payeeId">
       <option value="">Select payee</option>
       <% payees.forEach((payee) => { %><option value="<%= payee.id %>" <%= transaction.payeeId === payee.id ? "selected" : "" %>><%= payee.name %><%= payee.active ? "" : " (Archived)" %></option><% }) %>
@@ -12,9 +13,16 @@
   <label>Category<select name="categoryId"><option value="">None</option><% categories.forEach((category) => { %><option value="<%= category.id %>" <%= transaction.categoryId === category.id ? "selected" : "" %>><%= category.name %><%= category.active ? "" : " (Archived)" %></option><% }) %></select></label>
   <label>Amount<input type="number" step="0.01" name="amount" value="<%= transaction.amount || "" %>" required></label>
   <label>Status<select name="status"><% statuses.forEach((status) => { %><option value="<%= status %>" <%= (transaction.status || "entered") === status ? "selected" : "" %>><%= label(status) %></option><% }) %></select></label>
+  <label class="full">Tags<input type="text" name="tagNames" value="<%= transaction.tagNames || "" %>" placeholder="Comma-separated tags" list="transaction-tag-options"></label>
   <label class="full">Description<textarea name="description"><%= transaction.description || "" %></textarea></label>
   <p class="field-help full">A Payee or Description is required.</p>
   <label class="full">Notes<textarea name="notes"><%= transaction.notes || "" %></textarea></label>
   <div class="form-actions full"><button type="submit">Save</button><a class="button secondary-button" href="/transactions">Cancel</a></div>
 </form>
+<datalist id="transaction-tag-options">
+  <% (tagOptions || []).forEach((tag) => { %><option value="<%= tag.name %>"></option><% }) %>
+</datalist>
+<datalist id="transaction-payee-options">
+  <% payees.forEach((payee) => { %><option value="<%= payee.name %>"></option><% }) %>
+</datalist>
 <% if (transaction.id && ["entered", "pending", "cleared"].includes(transaction.status) && !transaction.statementId) { %><form method="post" action="/transactions/<%= transaction.id %>/void"><button class="danger" type="submit">Void Transaction</button></form><% } %>

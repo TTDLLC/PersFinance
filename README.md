@@ -18,10 +18,10 @@ Current core scope:
 - Scenario metadata, scenario commitments, and forecast overlays
 - Scenario commitment promotion into baseline planning
 - Payee and category management, including merge workflows
+- Transaction tags for organizing and filtering register activity
 
-Future modules such as budgeting, tags, split transactions, richer reporting,
-future register views, and longer forecast horizons are tracked in the roadmap
-and parking lot.
+Future modules such as budgeting, split transactions, richer reporting, and
+future register views are tracked in the roadmap and parking lot.
 
 ## Required Software
 

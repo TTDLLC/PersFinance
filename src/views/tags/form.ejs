@@ -1,0 +1,30 @@
+<section class="page-header"><h1><%= tag.id ? "Edit Tag" : "New Tag" %></h1></section>
+<form method="post" action="<%= tag.id ? `/tags/${tag.id}` : "/tags" %>" class="form grid-form">
+  <label>Name<input name="name" value="<%= tag.name || "" %>" required></label>
+  <fieldset class="radio-group full tag-color-picker">
+    <legend>Color</legend>
+    <% tagColors.forEach((color) => { %>
+      <label class="checkbox">
+        <input type="radio" name="color" value="<%= color %>" <%= (tag.color || "gray") === color ? "checked" : "" %>>
+        <span class="tag-chip tag-<%= color %>"><%= label(color) %></span>
+      </label>
+    <% }) %>
+  </fieldset>
+  <label class="full">Description<textarea name="description"><%= tag.description || "" %></textarea></label>
+  <% if (tag.id) { %>
+    <div class="panel full">
+      <h2>Tag Usage</h2>
+      <p><%= usageCount %> transaction<%= usageCount === 1 ? "" : "s" %> currently use this tag.</p>
+      <% if (tag.active) { %>
+        <p class="muted">Archiving keeps historical transaction tags, but removes the tag from new entry suggestions.</p>
+      <% } %>
+    </div>
+  <% } %>
+  <div class="form-actions full"><button type="submit">Save</button><a class="button secondary-button" href="/tags">Cancel</a></div>
+</form>
+<% if (tag.id && tag.active) { %>
+  <form method="post" action="/tags/<%= tag.id %>/archive"><button class="danger" type="submit">Archive Tag</button></form>
+<% } %>
+<% if (tag.id && usageCount === 0) { %>
+  <form method="post" action="/tags/<%= tag.id %>/delete"><button class="danger" type="submit" data-confirm="Delete unused tag?">Delete Tag</button></form>
+<% } %>

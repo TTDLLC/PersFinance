@@ -242,17 +242,20 @@ const main = async () => {
     assert(ninetyDay?.projectedEndingBalance === "-1130.00", "90-day projected ending balance should include all in-window recurring commitments.");
     assert(ninetyDay?.warningDates.includes("2026-08-20"), "Asset-style account should warn when projected below zero.");
 
-    const oneHundredTwentyDay = await getAccountProjection(checking.id, { asOfDate: "2026-06-15", windowDays: 120 });
-    assert(oneHundredTwentyDay?.windowDays === 120, "Projection service should accept custom 120-day windows.");
-    assert(oneHundredTwentyDay.windowEndDate === "2026-10-13", "Custom 120-day projection should calculate the requested window end date.");
-    assert(oneHundredTwentyDay.items.some((item) => item.id.endsWith(":2026-09-20")), "Custom 120-day projection should include generated items beyond 90 days.");
+    const customDay = await getAccountProjection(checking.id, { asOfDate: "2026-06-15", windowDays: 120 });
+    assert(customDay?.windowDays === 120, "Projection service should still accept bounded custom windows for internal callers.");
+    assert(customDay.windowEndDate === "2026-10-13", "Custom 120-day projection should calculate the requested window end date.");
+    assert(customDay.items.some((item) => item.id.endsWith(":2026-09-20")), "Custom 120-day projection should include generated items beyond 90 days.");
 
     const oneHundredEightyDay = await getAccountProjection(checking.id, { asOfDate: "2026-06-15", windowDays: 180 });
-    assert(oneHundredEightyDay?.windowDays === 180, "Projection service should accept custom 180-day windows.");
-    assert(oneHundredEightyDay.windowEndDate === "2026-12-12", "Custom 180-day projection should calculate the requested window end date.");
+    assert(oneHundredEightyDay?.windowDays === 180, "Projection service should accept the fixed 180-day window.");
+    assert(oneHundredEightyDay.windowEndDate === "2026-12-12", "Fixed 180-day projection should calculate the requested window end date.");
+
+    const tenYearDay = await getAccountProjection(checking.id, { asOfDate: "2026-06-15", windowDays: 3650 });
+    assert(tenYearDay?.windowDays === 3650, "Projection service should accept the fixed 10-year window.");
 
     const clampedDay = await getAccountProjection(checking.id, { asOfDate: "2026-06-15", windowDays: 9999 });
-    assert(clampedDay?.windowDays === 730, "Projection service should clamp overly large windows.");
+    assert(clampedDay?.windowDays === 3650, "Projection service should clamp overly large windows to the 10-year maximum.");
 
     const invalidDay = await getAccountProjection(checking.id, { asOfDate: "2026-06-15", windowDays: -1 });
     assert(invalidDay?.windowDays === 30, "Projection service should fall back safely for invalid windows.");
@@ -288,9 +291,15 @@ const main = async () => {
       const forecastResponse = await fetch(`${server.baseUrl}/accounts/${checking.id}/forecast?window=90&asOfDate=2026-06-15`, { headers: { cookie } });
       const forecastHtml = await forecastResponse.text();
       assert(forecastResponse.status === 200, "Forecast route should load.");
-      assert(forecastHtml.includes('name="windowDays"') && forecastHtml.includes('value="90"'), "Existing 30/60/90-style window URLs should still set the numeric input.");
+      assert(forecastHtml.includes('name="windowDays"') && forecastHtml.includes('value="90" selected'), "Existing 30/60/90-style window URLs should still select the matching option.");
+      assert(
+        ["30 days", "60 days", "90 days", "180 days", "365 days", "2 years", "5 years", "10 years"].every((label) => forecastHtml.includes(`>${label}</option>`)),
+        "Forecast page should expose the full fixed range option set."
+      );
       assert(forecastHtml.includes("Projection Start Balance"), "Forecast page should name the projection start balance.");
       assert(forecastHtml.includes("Projected Ending Balance"), "Forecast page should show projected ending balance.");
+      assert(forecastHtml.includes('class="amount negative">($1,130.00)</strong>'), "Forecast negative summary balances should use accounting amount formatting.");
+      assert(forecastHtml.includes('class="amount negative">($480.00)</td>'), "Forecast negative running balances should use amount-column accounting formatting.");
       assert(forecastHtml.includes("Projected Balance Trend"), "Forecast page should render the projected balance chart.");
       assert(forecastHtml.includes("data-forecast-chart-points"), "Forecast page should serialize projected chart data.");
       assert(forecastHtml.includes("Starting:") && forecastHtml.includes("Ending:") && forecastHtml.includes("Net change:"), "Forecast chart should include compact summary values.");
@@ -308,12 +317,15 @@ const main = async () => {
 
       const customWindowResponse = await fetch(`${server.baseUrl}/accounts/${checking.id}/forecast?windowDays=120&asOfDate=2026-06-15`, { headers: { cookie } });
       const customWindowHtml = await customWindowResponse.text();
-      assert(customWindowResponse.status === 200 && customWindowHtml.includes('value="120"'), "Forecast page should accept windowDays=120.");
-      assert(customWindowHtml.includes("2026-10-13"), "Forecast page should display the 120-day window end date.");
+      assert(customWindowResponse.status === 200 && customWindowHtml.includes('value="30" selected'), "Forecast page should reject unsupported custom windows back to 30 days.");
 
       const largerWindowResponse = await fetch(`${server.baseUrl}/accounts/${checking.id}/forecast?windowDays=180&asOfDate=2026-06-15`, { headers: { cookie } });
       const largerWindowHtml = await largerWindowResponse.text();
-      assert(largerWindowResponse.status === 200 && largerWindowHtml.includes('value="180"'), "Forecast page should accept windowDays=180.");
+      assert(largerWindowResponse.status === 200 && largerWindowHtml.includes('value="180" selected'), "Forecast page should accept windowDays=180.");
+
+      const tenYearWindowResponse = await fetch(`${server.baseUrl}/accounts/${checking.id}/forecast?windowDays=3650&asOfDate=2026-06-15`, { headers: { cookie } });
+      const tenYearWindowHtml = await tenYearWindowResponse.text();
+      assert(tenYearWindowResponse.status === 200 && tenYearWindowHtml.includes('value="3650" selected'), "Forecast page should accept the 10-year option.");
 
       const invalidWindowResponse = await fetch(`${server.baseUrl}/accounts/${checking.id}/forecast?windowDays=not-a-number&asOfDate=2026-06-15`, { headers: { cookie } });
       const invalidWindowHtml = await invalidWindowResponse.text();
@@ -321,7 +333,7 @@ const main = async () => {
 
       const cappedWindowResponse = await fetch(`${server.baseUrl}/accounts/${checking.id}/forecast?windowDays=9999&asOfDate=2026-06-15`, { headers: { cookie } });
       const cappedWindowHtml = await cappedWindowResponse.text();
-      assert(cappedWindowResponse.status === 200 && cappedWindowHtml.includes('value="730"'), "Overly large forecast windows should be capped.");
+      assert(cappedWindowResponse.status === 200 && cappedWindowHtml.includes('value="30" selected'), "Unsupported forecast windows should fall back to 30 days.");
 
       const [cardPaymentCommitment] = await db
         .select({ id: futureCommitments.id })

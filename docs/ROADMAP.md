@@ -76,11 +76,10 @@ Likely user-facing polish and workflow work:
 
 Potential larger feature areas:
 
-- Transaction tags for trip, event, receipt, tax-like, and temporary review
-  groups.
-- Future register view for expected 30/60/90 day activity, kept separate from
+- Bulk tagging and tag-based reporting.
+- Future register view for expected activity, kept separate from
   the factual register.
-- Forecast horizon expansion after performance and chart behavior are validated.
+- Forecast performance review for the expanded 30-day through 10-year range.
 - Split transactions.
 - Budgeting with category/month actual-vs-budget views.
 - Reports and dashboard expansion.

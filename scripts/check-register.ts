@@ -2,9 +2,10 @@ import bcrypt from "bcryptjs";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { app } from "../src/app.js";
 import { db, pool } from "../src/db/index.js";
-import { accounts, accountStatements, categories, futureCommitments, payees, transactions, users } from "../src/db/schema.js";
+import { accounts, accountStatements, categories, futureCommitments, payees, savedTransactions, tags, transactions, users } from "../src/db/schema.js";
 import { Accounts } from "../src/services/accounts.service.js";
 import { getAccountRegister } from "../src/services/accountRegister.service.js";
+import { getTagsForTransactions, syncTransactionTags } from "../src/services/transactionTags.service.js";
 
 const testAccountName = "Register Smoke Account";
 const accountGroupSmokeNames = [
@@ -16,6 +17,8 @@ const accountGroupSmokeNames = [
 const testCategoryName = "Register Smoke Category";
 const testPayeeName = "Register Smoke Payee";
 const testCommitmentName = "Register Smoke Upcoming Commitment";
+const testSavedTransactionName = "Register Smoke Saved Transaction";
+const testTagNames = ["Register Smoke Travel", "Register Smoke Tax Review"];
 const testUserEmail = "register-smoke@example.com";
 const testPassword = "register-smoke-password";
 
@@ -30,6 +33,7 @@ const assertTextExcludes = (actual: string, unexpected: string[], label: string)
 
 const cleanup = async () => {
   await db.delete(futureCommitments).where(eq(futureCommitments.name, testCommitmentName));
+  await db.delete(savedTransactions).where(eq(savedTransactions.name, testSavedTransactionName));
   const staleAccounts = await db
     .select({ id: accounts.id })
     .from(accounts)
@@ -42,6 +46,7 @@ const cleanup = async () => {
   }
   await db.delete(categories).where(eq(categories.name, testCategoryName));
   await db.delete(payees).where(eq(payees.name, testPayeeName));
+  await db.delete(tags).where(inArray(tags.name, testTagNames));
   await db.delete(users).where(eq(users.email, testUserEmail));
 };
 
@@ -132,6 +137,7 @@ const main = async () => {
     assert(defaultRegister.balanceSummary.finalBalance === 550, "Register summary final balance should subtract entered and pending balances.");
     assert(defaultRegister.rows.find((row) => row.status === "entered")?.balance === null, "Entered rows should not expose a running balance amount.");
     assert(defaultRegister.rows.find((row) => row.status === "pending")?.balance === null, "Pending rows should not expose a running balance amount.");
+    assert(defaultRegister.rows.every((row) => Array.isArray(row.tags) && row.tags.length === 0), "Untagged transactions should still load with empty tag arrays.");
 
     const pendingRegister = await getAccountRegister(account.id, ["pending"]);
     assert(pendingRegister?.rows.length === 1 && pendingRegister.rows[0].description === "Pending expense", "Pending view should show pending transactions.");
@@ -207,6 +213,34 @@ const main = async () => {
     assert(registerAfterActivity.balance.currentBalance === "550.00", "Current Balance should ignore entered unreconciled activity.");
     assert(registerAfterActivity.rows[0]?.balance === null, "Entered rows after reconciliation should not expose a running balance amount.");
 
+    const [beforeTaggedTransaction] = await db.select().from(transactions).where(eq(transactions.id, unreconciledTransaction.id)).limit(1);
+    assert(beforeTaggedTransaction, "Transaction should exist before tagging.");
+    await syncTransactionTags(unreconciledTransaction.id, testTagNames.join(", "));
+    const [afterTaggedTransaction] = await db.select().from(transactions).where(eq(transactions.id, unreconciledTransaction.id)).limit(1);
+    assert(afterTaggedTransaction, "Transaction should exist after tagging.");
+    assert(
+      JSON.stringify({ ...beforeTaggedTransaction, updatedAt: String(beforeTaggedTransaction.updatedAt) }) ===
+        JSON.stringify({ ...afterTaggedTransaction, updatedAt: String(afterTaggedTransaction.updatedAt) }),
+      "Adding tags must not rewrite transaction fields."
+    );
+    const tagMap = await getTagsForTransactions([unreconciledTransaction.id]);
+    const transactionTags = tagMap.get(unreconciledTransaction.id) ?? [];
+    assert(transactionTags.length === 2, "A transaction should support multiple tags.");
+    assert(
+      testTagNames.every((name) => transactionTags.some((tag) => tag.name === name)),
+      "Created transaction tags should be readable by name."
+    );
+    const taggedRegister = await getAccountRegister(account.id, ["entered", "pending", "cleared"], "desc", transactionTags[0].id);
+    assert(
+      taggedRegister?.rows.length === 1 && taggedRegister.rows[0].id === unreconciledTransaction.id,
+      "Tag filter should return the expected tagged transaction."
+    );
+    await syncTransactionTags(unreconciledTransaction.id, testTagNames[0]);
+    const [afterTagRemovalTransaction] = await db.select().from(transactions).where(eq(transactions.id, unreconciledTransaction.id)).limit(1);
+    assert(afterTagRemovalTransaction?.id === unreconciledTransaction.id, "Removing a tag association must not delete the transaction.");
+    const tagsAfterRemoval = (await getTagsForTransactions([unreconciledTransaction.id])).get(unreconciledTransaction.id) ?? [];
+    assert(tagsAfterRemoval.length === 1 && tagsAfterRemoval[0].name === testTagNames[0], "Removing one tag association should leave remaining tags intact.");
+
     await db.insert(futureCommitments).values({
       name: testCommitmentName,
       accountId: account.id,
@@ -216,6 +250,17 @@ const main = async () => {
       startDate: "2026-06-01",
       active: true
     });
+    const [savedTransaction] = await db
+      .insert(savedTransactions)
+      .values({
+        name: testSavedTransactionName,
+        accountId: account.id,
+        payeeId: payee.id,
+        categoryId: category.id,
+        defaultAmount: "-12.34",
+        description: "Saved transaction smoke"
+      })
+      .returning({ id: savedTransactions.id });
 
     const server = await startServer();
     try {
@@ -224,6 +269,7 @@ const main = async () => {
       const dashboardHtml = await dashboardResponse.text();
       assert(dashboardResponse.status === 200, "Dashboard route should load.");
       assert(dashboardHtml.includes("Quick Entry"), "Dashboard should show saved transaction quick entry.");
+      assert(dashboardHtml.includes(`/saved-transactions/${savedTransaction.id}/enter`), "Dashboard should link to saved transaction entry.");
       assert(dashboardHtml.includes("Upcoming Future Commitments"), "Dashboard should show upcoming future commitments.");
       assert(dashboardHtml.includes(testCommitmentName), "Dashboard should show commitments due in the next 14 days.");
       assert(dashboardHtml.includes(">Enter</a>"), "Dashboard should expose commitment entry actions.");
@@ -246,6 +292,8 @@ const main = async () => {
       assert(registerHtml.includes('<span class="muted">&mdash;</span>'), "Register should show a muted dash instead of a balance amount for non-cleared rows.");
       assert(registerHtml.includes("Current Balance") && registerHtml.includes("Entered Balance") && registerHtml.includes("Pending Balance") && registerHtml.includes("Final Balance"), "Register should show compact balance summary.");
       assert(registerHtml.includes("Mark Selected Cleared") && registerHtml.includes("Mark Selected Pending") && registerHtml.includes("Mark Selected Entered"), "Register should expose intentional bulk status actions.");
+      assert(registerHtml.includes(">All Tags</option>") && registerHtml.includes(testTagNames[0]), "Register should expose tag filtering and show transaction tags.");
+      assert(registerHtml.includes(`href="/accounts/${account.id}/register?`) && registerHtml.includes(`tagId=${tagsAfterRemoval[0].id}`), "Register tag pills should link to the current account tag filter.");
       const newTransactionPosition = registerHtml.indexOf(">New Entry</a>");
       const statementsPosition = registerHtml.indexOf(">Statements</a>");
       const accountSettingsPosition = registerHtml.indexOf(">Account Settings</a>");
@@ -260,6 +308,7 @@ const main = async () => {
       assert(newEntryHtml.includes('name="entryKind" value="transaction"') && newEntryHtml.includes('name="entryKind" value="transfer"'), "Unified register entry form should provide Transaction / Transfer toggle.");
       assert(newEntryHtml.includes("data-register-entry-form"), "Unified register entry form should expose the client behavior hook.");
       assert(newEntryHtml.includes('name="sourceAccountId"') && newEntryHtml.includes('name="destinationAccountId"'), "Unified register entry form should include transfer fields.");
+      assert(newEntryHtml.includes('name="tagNames"'), "Unified register entry form should allow transaction tags.");
       const fieldOrder = [
         'class="register-field-date"',
         'class="register-field-payee"',
@@ -274,6 +323,12 @@ const main = async () => {
         fieldOrder.every((index, position) => position === 0 || index > fieldOrder[position - 1]),
         "Unified register entry form fields should be ordered Date, Payee, Status, From Account, Amount, To Account, Category."
       );
+
+      const savedEnterResponse = await fetch(`${server.baseUrl}/saved-transactions/${savedTransaction.id}/enter`, { headers: { cookie } });
+      const savedEnterHtml = await savedEnterResponse.text();
+      assert(savedEnterResponse.status === 200, "Saved transaction enter route should render.");
+      assert(!savedEnterHtml.includes("tagOptions is not defined"), "Saved transaction enter route should not fail when rendering tag options.");
+      assert(savedEnterHtml.includes('name="tagNames"') && savedEnterHtml.includes("transaction-tag-options"), "Saved transaction enter form should render the transaction tag datalist.");
 
       const combinedRegisterResponse = await fetch(`${server.baseUrl}/accounts/${account.id}/register?status=entered&status=pending&status=cleared`, { headers: { cookie } });
       const combinedRegisterHtml = await combinedRegisterResponse.text();
@@ -290,6 +345,48 @@ const main = async () => {
       assert(
         allRegisterHtml.includes('class="statement-linked-indicator"') && allRegisterHtml.includes('aria-label="Reconciled"'),
         "Statement-linked register transactions should show an accessible reconciled indicator."
+      );
+
+      const tagFilter = tagsAfterRemoval[0];
+      const tagFilterResponse = await fetch(`${server.baseUrl}/accounts/${account.id}/register?tagId=${tagFilter.id}`, { headers: { cookie } });
+      const tagFilterHtml = await tagFilterResponse.text();
+      assert(
+        tagFilterResponse.status === 200 &&
+          tagFilterHtml.includes("Unreconciled after statement") &&
+          tagFilterHtml.includes(testTagNames[0]) &&
+          !tagFilterHtml.includes("Void hidden"),
+        "Register tag filter should show the matching tagged transaction without unrelated rows."
+      );
+
+      const payeesResponse = await fetch(`${server.baseUrl}/payees?search=Smoke`, { headers: { cookie } });
+      const payeesHtml = await payeesResponse.text();
+      assert(
+        payeesResponse.status === 200 &&
+          payeesHtml.includes('name="search"') &&
+          payeesHtml.includes("Usage Count") &&
+          payeesHtml.includes(testPayeeName),
+        "Payees manager should expose search, usage counts, and matching rows."
+      );
+
+      const categoriesResponse = await fetch(`${server.baseUrl}/categories?search=Smoke`, { headers: { cookie } });
+      const categoriesHtml = await categoriesResponse.text();
+      assert(
+        categoriesResponse.status === 200 &&
+          categoriesHtml.includes('name="search"') &&
+          categoriesHtml.includes("Usage Count") &&
+          categoriesHtml.includes(testCategoryName),
+        "Categories manager should expose search, usage counts, and matching rows."
+      );
+
+      const tagsResponse = await fetch(`${server.baseUrl}/tags?search=Smoke`, { headers: { cookie } });
+      const tagsHtml = await tagsResponse.text();
+      assert(
+        tagsResponse.status === 200 &&
+          tagsHtml.includes('name="search"') &&
+          tagsHtml.includes("Usage Count") &&
+          tagsHtml.includes(testTagNames[0]) &&
+          tagsHtml.includes("tag-gray"),
+        "Tags manager should expose search, usage counts, and colored tag rows."
       );
 
       const accountsResponse = await fetch(`${server.baseUrl}/accounts`, { headers: { cookie } });

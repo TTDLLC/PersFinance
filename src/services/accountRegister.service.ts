@@ -3,6 +3,7 @@ import type { RegisterStatus } from "./account.service.js";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { transactions } from "../db/schema.js";
+import { getTagsForTransactions, type TransactionTag } from "./transactionTags.service.js";
 
 export const registerStatuses = ["entered", "pending", "cleared", "void"] as const;
 export const editableRegisterStatuses = ["entered", "pending", "cleared"] as const;
@@ -14,7 +15,8 @@ const toNumber = (value: string | number | null | undefined) => Number(value ?? 
 export const getAccountRegister = async (
   accountId: string,
   selectedStatuses: RegisterStatus[] = defaultRegisterStatuses,
-  sortDirection: "asc" | "desc" = "desc"
+  sortDirection: "asc" | "desc" = "desc",
+  selectedTagId?: string
 ) => {
   const account = await Accounts.getAccount(accountId);
   if (!account) return null;
@@ -32,6 +34,7 @@ export const getAccountRegister = async (
   const lockedTransferIds = new Set(reconciledTransferRows.map((row) => row.transferId));
 
   const summary = await getRegisterBalanceSummary(account.id, toNumber(account.getStatementBalance()));
+  const rowTags = await getTagsForTransactions(rows.map((row) => row.id));
   let runningBalance = statuses.includes("cleared") || allStatusesSelected ? toNumber(account.getStatementBalance()) : summary.currentBalance;
   const registerRows = rows.map((row) => {
     const amount = toNumber(row.amount);
@@ -39,6 +42,7 @@ export const getAccountRegister = async (
     return {
       ...row,
       amount,
+      tags: rowTags.get(row.id) ?? [],
       balance: row.status === "cleared" ? runningBalance : null,
       balanceAfter: runningBalance,
       transferLocked: Boolean(row.transferId && lockedTransferIds.has(row.transferId)),
@@ -53,13 +57,17 @@ export const getAccountRegister = async (
     };
   });
 
-  const displayRows = sortDirection === "desc" ? [...registerRows].reverse() : registerRows;
+  const filteredRows = selectedTagId
+    ? registerRows.filter((row) => row.tags.some((tag: TransactionTag) => tag.id === selectedTagId))
+    : registerRows;
+  const displayRows = sortDirection === "desc" ? [...filteredRows].reverse() : filteredRows;
 
   return {
     account: account.data,
     balance: await account.getBalance({ extended: true }),
     balanceSummary: summary,
     selectedStatuses: statuses,
+    selectedTagId: selectedTagId ?? "",
     allStatusesSelected,
     sortDirection,
     nextSortDirection: sortDirection === "desc" ? "asc" : "desc",

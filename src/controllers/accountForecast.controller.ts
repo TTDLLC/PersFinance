@@ -2,11 +2,19 @@ import type { Request, Response } from "express";
 import { and, eq, or } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { futureCommitments, scenarios } from "../db/schema.js";
-import { defaultProjectionWindowDays, getAccountProjection, maxProjectionWindowDays, normalizeProjectionWindowDays } from "../services/projections.service.js";
+import {
+  defaultProjectionWindowDays,
+  getAccountProjection,
+  maxProjectionWindowDays,
+  projectionWindowOptions
+} from "../services/projections.service.js";
 
 const selectedWindowDays = (value: unknown) => {
   const option = Array.isArray(value) ? value[value.length - 1] : value;
-  return normalizeProjectionWindowDays(Number(option));
+  const numeric = Number(option);
+  if (!Number.isFinite(numeric)) return defaultProjectionWindowDays;
+  const normalized = Math.trunc(numeric);
+  return projectionWindowOptions.some((windowOption) => windowOption.value === normalized) ? normalized : defaultProjectionWindowDays;
 };
 
 const selectedScenarioIds = (value: unknown) => {
@@ -65,6 +73,7 @@ export const showAccountForecast = async (req: Request, res: Response) => {
     projection,
     defaultProjectionWindowDays,
     maxProjectionWindowDays,
+    projectionWindowOptions,
     scenarioOptions,
     selectedScenarioIds: projection.selectedScenarioIds
   });

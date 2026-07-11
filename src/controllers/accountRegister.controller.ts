@@ -11,6 +11,8 @@ import {
   normalizeRegisterStatuses,
   voidableRegisterStatuses
 } from "../services/accountRegister.service.js";
+import { formatTagNames, getTagsForTransactions, listTags, syncTransactionTags } from "../services/transactionTags.service.js";
+import { resolvePayeeFormInput } from "../services/payeeInput.service.js";
 import {
   firstValidationMessage,
   transactionSchema,
@@ -29,6 +31,13 @@ const selectedStatuses = (value: unknown) => {
 const sortDirection = (value: unknown) => {
   const option = Array.isArray(value) ? value[value.length - 1] : value;
   return option === "asc" ? "asc" : "desc";
+};
+
+const selectedTagId = (value: unknown) => {
+  const option = Array.isArray(value) ? value[value.length - 1] : value;
+  return typeof option === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(option)
+    ? option
+    : undefined;
 };
 
 const getFormData = async (currentCategoryId?: string | null, currentPayeeId?: string | null) => ({
@@ -61,7 +70,7 @@ const categoryIsSelectable = async (categoryId: string | null, existingCategoryI
 const redirectToRegister = (accountId: string) => `/accounts/${accountId}/register`;
 
 export const showAccountRegister = async (req: Request, res: Response) => {
-  const register = await getAccountRegister(req.params.accountId, selectedStatuses(req.query.status), sortDirection(req.query.sort));
+  const register = await getAccountRegister(req.params.accountId, selectedStatuses(req.query.status), sortDirection(req.query.sort), selectedTagId(req.query.tagId));
 
   if (!register) {
     req.flash("error", "Account not found.");
@@ -69,10 +78,14 @@ export const showAccountRegister = async (req: Request, res: Response) => {
     return;
   }
 
+  const tagOptions = await listTags();
+
   res.render("layout", {
     title: `${register.account.name} Register`,
     view: "accounts/register",
-    register
+    register,
+    tagOptions,
+    selectedTag: tagOptions.find((tag) => tag.id === register.selectedTagId) ?? null
   });
 };
 
@@ -102,6 +115,7 @@ export const newAccountRegisterTransaction = async (req: Request, res: Response)
     },
     entryMode: req.query.mode === "transfer" ? "transfer" : "transaction",
     transferAccounts: await getTransferAccounts([account.id]),
+    tagOptions: await listTags(),
     ...(await getFormData())
   });
 };
@@ -114,7 +128,8 @@ export const createAccountRegisterTransaction = async (req: Request, res: Respon
     return;
   }
 
-  const parsed = transactionSchema.safeParse({ ...req.body, accountId: account.id });
+  const formBody = await resolvePayeeFormInput(req.body);
+  const parsed = transactionSchema.safeParse({ ...formBody, accountId: account.id });
   if (!parsed.success || parsed.data.status === "void" || !(await categoryIsSelectable(parsed.data.categoryId))) {
     req.flash(
       "error",
@@ -134,21 +149,28 @@ export const createAccountRegisterTransaction = async (req: Request, res: Respon
       },
       entryMode: "transaction",
       transferAccounts: await getTransferAccounts([account.id]),
+      tagOptions: await listTags(),
       ...(await getFormData())
     });
     return;
   }
 
   const data = parsed.data;
-  await db.insert(transactions).values({
-    date: data.date,
-    amount: toMoney(data.amount),
-    accountId: account.id,
-    payeeId: data.payeeId,
-    description: data.description,
-    categoryId: data.categoryId,
-    status: data.status,
-    notes: data.notes
+  await db.transaction(async (tx) => {
+    const [transaction] = await tx
+      .insert(transactions)
+      .values({
+        date: data.date,
+        amount: toMoney(data.amount),
+        accountId: account.id,
+        payeeId: data.payeeId,
+        description: data.description,
+        categoryId: data.categoryId,
+        status: data.status,
+        notes: data.notes
+      })
+      .returning({ id: transactions.id });
+    await syncTransactionTags(transaction.id, req.body.tagNames, tx);
   });
 
   req.flash("success", "Register transaction created.");
@@ -173,12 +195,14 @@ export const editAccountRegisterTransaction = async (req: Request, res: Response
     res.redirect(`/accounts/${account.id}/register/transfers/${transaction.transferId}/edit`);
     return;
   }
+  const tagMap = await getTagsForTransactions([transaction.id]);
 
   res.render("layout", {
     title: `Edit ${account.data.name} Transaction`,
     view: "accounts/register-form",
     account: account.data,
-    transaction,
+    transaction: { ...transaction, tagNames: formatTagNames(tagMap.get(transaction.id) ?? []) },
+    tagOptions: await listTags(),
     ...(await getFormData(transaction.categoryId, transaction.payeeId))
   });
 };
@@ -203,7 +227,8 @@ export const updateAccountRegisterTransaction = async (req: Request, res: Respon
     return;
   }
 
-  const parsed = transactionSchema.safeParse({ ...req.body, accountId: account.id });
+  const formBody = await resolvePayeeFormInput(req.body);
+  const parsed = transactionSchema.safeParse({ ...formBody, accountId: account.id });
   if (!parsed.success || parsed.data.status === "void" || !(await categoryIsSelectable(parsed.data.categoryId, existing.categoryId))) {
     req.flash(
       "error",
@@ -214,25 +239,29 @@ export const updateAccountRegisterTransaction = async (req: Request, res: Respon
       view: "accounts/register-form",
       account: account.data,
       transaction: { ...req.body, id: existing.id, accountId: account.id },
+      tagOptions: await listTags(),
       ...(await getFormData(existing.categoryId, existing.payeeId))
     });
     return;
   }
 
   const data = parsed.data;
-  await db
-    .update(transactions)
-    .set({
-      date: data.date,
-      amount: toMoney(data.amount),
-      payeeId: data.payeeId,
-      description: data.description,
-      categoryId: data.categoryId,
-      status: data.status,
-      notes: data.notes,
-      updatedAt: new Date()
-    })
-    .where(eq(transactions.id, existing.id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(transactions)
+      .set({
+        date: data.date,
+        amount: toMoney(data.amount),
+        payeeId: data.payeeId,
+        description: data.description,
+        categoryId: data.categoryId,
+        status: data.status,
+        notes: data.notes,
+        updatedAt: new Date()
+      })
+      .where(eq(transactions.id, existing.id));
+    await syncTransactionTags(existing.id, req.body.tagNames, tx);
+  });
 
   req.flash("success", "Register transaction updated.");
   res.redirect(redirectToRegister(account.id));

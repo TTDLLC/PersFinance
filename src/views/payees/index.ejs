@@ -6,6 +6,13 @@
   </div>
 </section>
 
+<form class="filter-bar" method="get" action="/payees">
+  <label>Search<input type="search" name="search" value="<%= search || "" %>" placeholder="Find payees"></label>
+  <% if (showArchived) { %><input type="hidden" name="showArchived" value="true"><% } %>
+  <button type="submit">Search</button>
+  <% if (search) { %><a class="button secondary-button" href="/payees<%= showArchived ? "?showArchived=true" : "" %>">Clear</a><% } %>
+</form>
+
 <form method="post" action="/payees/merge/review" data-merge-selection-form>
   <div class="bulk-toolbar">
     <span class="hint" data-merge-selection-count>Select two or more payees to merge.</span>
@@ -13,7 +20,7 @@
   </div>
 
   <table>
-    <thead><tr><th class="select-column"><span class="visually-hidden">Select</span></th><th>Name</th><th>Notes</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th class="select-column"><span class="visually-hidden">Select</span></th><th>Name</th><th>Usage Count</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>
       <% if (!payees.length) { %>
         <tr><td class="empty-state" colspan="5">No payees match the current filter.</td></tr>
@@ -21,8 +28,8 @@
       <% payees.forEach((payee) => { %>
         <tr class="<%= payee.active ? "" : "muted" %>">
           <td class="select-column"><input type="checkbox" name="selectedPayeeIds" value="<%= payee.id %>" data-merge-selection></td>
-          <td><%= payee.name %></td>
-          <td><%= payee.notes || "" %></td>
+          <td><%= payee.name %><% if (payee.notes) { %><span class="muted reference-description"><%= payee.notes %></span><% } %></td>
+          <td><%= payee.usageCount %> transaction<%= payee.usageCount === 1 ? "" : "s" %></td>
           <td><span class="status"><%= payee.active ? "Active" : "Archived" %></span></td>
           <td class="actions"><a class="small-button" href="/payees/<%= payee.id %>/edit">Edit</a></td>
         </tr>

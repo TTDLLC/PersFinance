@@ -50,6 +50,20 @@
       "when": 1783108800000,
       "tag": "0006_saved_transactions",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1783540800000,
+      "tag": "0007_transaction_tags_normalized_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1783627200000,
+      "tag": "0008_tags_reference_data_v2",
+      "breakpoints": true
     }
   ]
 }

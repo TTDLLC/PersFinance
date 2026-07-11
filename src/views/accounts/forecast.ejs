@@ -1,6 +1,5 @@
-<% const liabilityAccount = ["credit_card", "loan"].includes(projection.account.type); %>
-<% const projectionMoney = (value) => liabilityAccount ? money(Math.abs(Number(value || 0))) : accountingMoney(value); %>
-<% const projectionClass = (value) => liabilityAccount ? "amount" : signedClass(value); %>
+<% const projectionMoney = (value) => accountingMoney(value); %>
+<% const projectionClass = (value) => signedClass(value); %>
 <%
   const chartPoints = [
     { date: projection.asOfDate, label: "Start", balance: Number(projection.projectionStartBalance || 0) },
@@ -44,7 +43,11 @@
 
 <form class="filter-bar embedded-filter" method="get" action="/accounts/<%= projection.account.id %>/forecast">
   <label>Forecast days
-    <input type="number" name="windowDays" min="1" max="<%= maxProjectionWindowDays %>" step="1" value="<%= projection.windowDays || defaultProjectionWindowDays %>">
+    <select name="windowDays">
+      <% projectionWindowOptions.forEach((option) => { %>
+        <option value="<%= option.value %>" <%= (projection.windowDays || defaultProjectionWindowDays) === option.value ? "selected" : "" %>><%= option.label %></option>
+      <% }) %>
+    </select>
   </label>
   <input type="hidden" name="asOfDate" value="<%= projection.asOfDate %>">
   <% if (scenarioOptions && scenarioOptions.length) { %>

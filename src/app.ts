@@ -17,6 +17,7 @@ import { payeesRoutes } from "./routes/payees.routes.js";
 import { scenariosRoutes } from "./routes/scenarios.routes.js";
 import { savedTransactionsRoutes } from "./routes/savedTransactions.routes.js";
 import { settingsRoutes } from "./routes/settings.routes.js";
+import { tagsRoutes } from "./routes/tags.routes.js";
 import { transactionsRoutes } from "./routes/transactions.routes.js";
 import { futureCommitmentsRoutes } from "./routes/futureCommitments.routes.js";
 import { getOverdueCommitments } from "./services/futureCommitments.service.js";
@@ -82,6 +83,7 @@ app.use("/transactions", transactionsRoutes);
 app.use("/commitments", futureCommitmentsRoutes);
 app.use("/saved-transactions", savedTransactionsRoutes);
 app.use("/scenarios", scenariosRoutes);
+app.use("/tags", tagsRoutes);
 app.use("/settings", settingsRoutes);
 
 app.use(notFoundHandler);

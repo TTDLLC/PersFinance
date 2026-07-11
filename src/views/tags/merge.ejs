@@ -1,0 +1,33 @@
+<section class="page-header">
+  <h1>Merge Tags</h1>
+  <p>Choose the tag that should remain after transaction tag associations are consolidated.</p>
+</section>
+
+<form method="post" action="/tags/merge" class="form">
+  <% selectedTagIds.forEach((id) => { %>
+    <input type="hidden" name="selectedTagIds" value="<%= id %>">
+  <% }) %>
+
+  <fieldset class="radio-group merge-survivor-options">
+    <legend>Surviving Tag</legend>
+    <% summary.candidates.forEach((tag) => { %>
+      <label class="checkbox">
+        <input type="radio" name="survivorId" value="<%= tag.id %>" required>
+        <span data-merge-survivor-option-name><%= tag.name %><%= tag.active ? "" : " (Archived)" %></span>
+      </label>
+    <% }) %>
+  </fieldset>
+
+  <div class="merge-confirmation">
+    <strong>Merge <%= summary.candidates.length %> Tags into <span data-merge-survivor-name>the selected Tag</span>?</strong>
+    <p>This will move transaction tag associations to the surviving tag and archive the merged-away tags. Transactions themselves are not changed or deleted.</p>
+    <dl>
+      <div><dt>Transactions</dt><dd><%= summary.referenceCounts.transactions %></dd></div>
+    </dl>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" data-confirm="Merge selected tags? This action cannot be undone.">Merge Selected</button>
+    <a class="button secondary-button" href="/tags">Cancel</a>
+  </div>
+</form>

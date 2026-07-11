@@ -10,16 +10,19 @@ import {
   scenarioAccounts,
   scenarioAdjustments,
   scenarios,
+  tags,
+  transactionTags,
   transactions
 } from "../src/db/schema.js";
 import { Accounts } from "../src/services/accounts.service.js";
 import { getAccountRegister } from "../src/services/accountRegister.service.js";
-import { mergeCategories, mergePayees } from "../src/services/entityMerge.service.js";
+import { mergeCategories, mergePayees, mergeTags } from "../src/services/entityMerge.service.js";
 import { getAccountProjection } from "../src/services/projections.service.js";
 
 const accountName = "Merge Smoke Account";
 const payeeNames = ["Merge Smoke Payee A", "Merge Smoke Payee B"];
 const categoryNames = ["Merge Smoke Category A", "Merge Smoke Category B"];
+const tagNames = ["Merge Smoke Tag A", "Merge Smoke Tag B"];
 const scenarioName = "Merge Smoke Scenario";
 const savedTransactionName = "Merge Smoke Saved Transaction";
 
@@ -49,6 +52,7 @@ const cleanup = async () => {
 
   await db.delete(payees).where(inArray(payees.name, payeeNames));
   await db.delete(categories).where(inArray(categories.name, categoryNames));
+  await db.delete(tags).where(inArray(tags.name, tagNames));
 };
 
 const main = async () => {
@@ -63,6 +67,10 @@ const main = async () => {
   const [survivingCategory, mergedCategory] = await db
     .insert(categories)
     .values(categoryNames.map((name, index) => ({ name, type: "expense" as const, displayOrder: 900 + index })))
+    .returning();
+  const [survivingTag, mergedTag] = await db
+    .insert(tags)
+    .values(tagNames.map((name, index) => ({ name, normalizedName: name.toLowerCase(), color: index === 0 ? "blue" : "green" })))
     .returning();
   const [scenario] = await db.insert(scenarios).values({ name: scenarioName }).returning();
   await db.insert(scenarioAccounts).values({ scenarioId: scenario.id, accountId: account.id });
@@ -87,6 +95,12 @@ const main = async () => {
       description: "Merge entered transaction"
     }
   ]);
+  const [taggedTransaction] = await db
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(eq(transactions.description, "Merge cleared transaction"))
+    .limit(1);
+  await db.insert(transactionTags).values({ transactionId: taggedTransaction.id, tagId: mergedTag.id });
   await db.insert(futureCommitments).values([
     {
       name: "Merge Smoke Baseline Commitment",
@@ -140,6 +154,7 @@ const main = async () => {
 
   await mergePayees([survivingPayee.id, mergedPayee.id], survivingPayee.id);
   await mergeCategories([survivingCategory.id, mergedCategory.id], survivingCategory.id);
+  await mergeTags([survivingTag.id, mergedTag.id], survivingTag.id);
 
   const afterRegister = await getAccountRegister(account.id);
   const afterProjection = await getAccountProjection(account.id, { asOfDate: "2026-07-01", windowDays: 20, scenarioIds: [scenario.id] });
@@ -152,8 +167,10 @@ const main = async () => {
 
   const [mergedPayeeRow] = await db.select().from(payees).where(eq(payees.id, mergedPayee.id)).limit(1);
   const [mergedCategoryRow] = await db.select().from(categories).where(eq(categories.id, mergedCategory.id)).limit(1);
+  const [mergedTagRow] = await db.select().from(tags).where(eq(tags.id, mergedTag.id)).limit(1);
   assert(mergedPayeeRow && !mergedPayeeRow.active, "Merged-away payee should be archived.");
   assert(mergedCategoryRow && !mergedCategoryRow.active, "Merged-away category should be archived.");
+  assert(mergedTagRow && !mergedTagRow.active, "Merged-away tag should be archived.");
 
   const oldPayeeReferences = await Promise.all([
     db.select({ id: transactions.id }).from(transactions).where(eq(transactions.payeeId, mergedPayee.id)),
@@ -170,6 +187,13 @@ const main = async () => {
 
   assert(oldPayeeReferences.every((rows) => rows.length === 0), "Merged-away payee should have no remaining references.");
   assert(oldCategoryReferences.every((rows) => rows.length === 0), "Merged-away category should have no remaining references.");
+  const oldTagReferences = await db.select({ transactionId: transactionTags.transactionId }).from(transactionTags).where(eq(transactionTags.tagId, mergedTag.id));
+  const newTagReferences = await db
+    .select({ transactionId: transactionTags.transactionId })
+    .from(transactionTags)
+    .where(and(eq(transactionTags.tagId, survivingTag.id), eq(transactionTags.transactionId, taggedTransaction.id)));
+  assert(oldTagReferences.length === 0, "Merged-away tag should have no remaining associations.");
+  assert(newTagReferences.length === 1, "Surviving tag should keep merged transaction associations.");
 
   const [savedTransaction] = await db
     .select()

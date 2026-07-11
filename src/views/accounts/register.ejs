@@ -20,9 +20,12 @@
 
 <section class="table-panel register-panel">
   <% const dateParts = (dateValue) => { const [year, month, day] = String(dateValue).split("-").map(Number); const date = new Date(Date.UTC(year, month - 1, day)); return { month: date.toLocaleString("en-US", { month: "short", timeZone: "UTC" }).toUpperCase(), day: String(day).padStart(2, "0") }; }; %>
-  <% const sortParams = new URLSearchParams(); register.selectedStatuses.forEach((status) => sortParams.append("status", status)); sortParams.set("sort", register.nextSortDirection); %>
+  <% const sortParams = new URLSearchParams(); register.selectedStatuses.forEach((status) => sortParams.append("status", status)); if (register.selectedTagId) sortParams.set("tagId", register.selectedTagId); sortParams.set("sort", register.nextSortDirection); %>
+  <% const tagHref = (tagId) => { const params = new URLSearchParams(); register.selectedStatuses.forEach((status) => params.append("status", status)); params.set("sort", register.sortDirection); params.set("tagId", tagId); return `/accounts/${register.account.id}/register?${params.toString()}`; }; %>
+  <% const clearTagHref = (() => { const params = new URLSearchParams(); register.selectedStatuses.forEach((status) => params.append("status", status)); params.set("sort", register.sortDirection); return `/accounts/${register.account.id}/register?${params.toString()}`; })(); %>
   <div class="register-sticky">
     <form class="filter-bar embedded-filter register-filter" method="get" action="/accounts/<%= register.account.id %>/register" data-auto-submit-filter>
+      <input type="hidden" name="sort" value="<%= register.sortDirection %>">
       <fieldset class="checkbox-group register-status-filter" data-register-status-filter>
         <legend>Status</legend>
         <label class="checkbox"><input type="checkbox" name="status" value="entered" <%= register.selectedStatuses.includes("entered") ? "checked" : "" %>> Entered</label>
@@ -31,6 +34,17 @@
         <label class="checkbox"><input type="checkbox" name="status" value="void" <%= register.selectedStatuses.includes("void") ? "checked" : "" %>> Voided</label>
         <label class="checkbox"><input type="checkbox" value="all" data-register-status-all <%= register.allStatusesSelected ? "checked" : "" %>> All</label>
       </fieldset>
+      <label>Tag
+        <select name="tagId">
+          <option value="">All Tags</option>
+          <% (tagOptions || []).forEach((tag) => { %>
+            <option value="<%= tag.id %>" <%= register.selectedTagId === tag.id ? "selected" : "" %>><%= tag.name %></option>
+          <% }) %>
+        </select>
+      </label>
+      <% if (selectedTag) { %>
+        <span class="active-filter-chip">Tags: <%= selectedTag.name %> <a href="<%= clearTagHref %>" aria-label="Clear tag filter">&times;</a></span>
+      <% } %>
       <div class="balance-summary" aria-label="Register balance summary">
         <div><span>Current Balance</span><strong class="<%= signedClass(register.balanceSummary.currentBalance) %>"><%= accountingMoney(register.balanceSummary.currentBalance) %></strong></div>
         <div><span>Entered Balance</span><strong class="<%= signedClass(register.balanceSummary.enteredBalance) %>"><%= accountingMoney(register.balanceSummary.enteredBalance) %></strong></div>
@@ -86,6 +100,12 @@
         <td class="register-detail-cell">
           <span class="status"><%= label(item.status) %></span>
           <% if (item.categoryName) { %><span class="register-category"><%= item.categoryName %></span><% } %>
+          <% if (item.tags && item.tags.length) { %>
+            <span class="register-tags">
+              <% item.tags.slice(0, 3).forEach((tag) => { %><a class="tag-chip tag-<%= tag.color || "gray" %>" href="<%= tagHref(tag.id) %>"><%= tag.name %></a><% }) %>
+              <% if (item.tags.length > 3) { %><span class="tag-chip tag-gray">+<%= item.tags.length - 3 %></span><% } %>
+            </span>
+          <% } %>
           <% if (item.statementId) { %>
             <span class="statement-linked-indicator" role="img" aria-label="Reconciled" title="Reconciled - Statement-linked">
               <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">

@@ -3,10 +3,19 @@ import { and, asc, desc, eq, isNull, ne, or, type SQL } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { accounts, categories, payees, transactions } from "../db/schema.js";
 import { editableRegisterStatuses, voidableRegisterStatuses } from "../services/accountRegister.service.js";
+import { resolvePayeeFormInput } from "../services/payeeInput.service.js";
+import { formatTagNames, getTagsForTransactions, listTags, syncTransactionTags } from "../services/transactionTags.service.js";
 import { firstValidationMessage, transactionSchema, transactionStatuses } from "../validation/forms.js";
 
 const toMoney = (value: number) => value.toFixed(2);
 const today = () => new Date().toISOString().slice(0, 10);
+
+const selectedTagId = (value: unknown) => {
+  const option = Array.isArray(value) ? value[value.length - 1] : value;
+  return typeof option === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(option)
+    ? option
+    : undefined;
+};
 
 const getFormData = async (currentCategoryId?: string | null, currentPayeeId?: string | null) => ({
   accounts: await db.select().from(accounts).where(eq(accounts.active, true)).orderBy(asc(accounts.name)),
@@ -32,6 +41,7 @@ const categoryIsSelectable = async (categoryId: string | null, existingCategoryI
 export const listTransactions = async (req: Request, res: Response) => {
   const accountId = typeof req.query.accountId === "string" && req.query.accountId ? req.query.accountId : undefined;
   const viewMode = req.query.view === "all" || req.query.view === "void" ? req.query.view : "active";
+  const tagId = selectedTagId(req.query.tagId);
   const filters: SQL[] = [];
 
   if (accountId) filters.push(eq(transactions.accountId, accountId));
@@ -59,15 +69,20 @@ export const listTransactions = async (req: Request, res: Response) => {
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
     .where(filters.length ? and(...filters) : undefined)
     .orderBy(desc(transactions.date), desc(transactions.createdAt));
+  const tagMap = await getTagsForTransactions(rows.map((row) => row.id));
+  const taggedRows = rows
+    .map((row) => ({ ...row, tags: tagMap.get(row.id) ?? [] }))
+    .filter((row) => !tagId || row.tags.some((tag) => tag.id === tagId));
 
   const registerAccounts = await db.select().from(accounts).where(eq(accounts.active, true)).orderBy(asc(accounts.displayOrder), asc(accounts.name));
 
   res.render("layout", {
     title: "Register",
     view: "transactions/index",
-    transactions: rows,
+    transactions: taggedRows,
     accounts: registerAccounts,
-    filters: { accountId, view: viewMode }
+    tagOptions: await listTags(),
+    filters: { accountId, view: viewMode, tagId: tagId ?? "" }
   });
 };
 
@@ -76,12 +91,14 @@ export const newTransaction = async (_req: Request, res: Response) => {
     title: "New Register Transaction",
     view: "transactions/form",
     transaction: { status: "entered", date: today() },
+    tagOptions: await listTags(),
     ...(await getFormData())
   });
 };
 
 export const createTransaction = async (req: Request, res: Response) => {
-  const parsed = transactionSchema.safeParse(req.body);
+  const formBody = await resolvePayeeFormInput(req.body);
+  const parsed = transactionSchema.safeParse(formBody);
   if (!parsed.success || !parsed.data.accountId || parsed.data.status === "void" || !(await categoryIsSelectable(parsed.data.categoryId))) {
     req.flash(
       "error",
@@ -91,6 +108,7 @@ export const createTransaction = async (req: Request, res: Response) => {
       title: "New Register Transaction",
       view: "transactions/form",
       transaction: req.body,
+      tagOptions: await listTags(),
       ...(await getFormData())
     });
     return;
@@ -99,15 +117,21 @@ export const createTransaction = async (req: Request, res: Response) => {
   const data = parsed.data;
   const accountId = data.accountId;
   if (!accountId) throw new Error("Account is required.");
-  await db.insert(transactions).values({
-    date: data.date,
-    amount: toMoney(data.amount),
-    accountId,
-    payeeId: data.payeeId,
-    description: data.description,
-    categoryId: data.categoryId,
-    status: data.status,
-    notes: data.notes
+  await db.transaction(async (tx) => {
+    const [transaction] = await tx
+      .insert(transactions)
+      .values({
+        date: data.date,
+        amount: toMoney(data.amount),
+        accountId,
+        payeeId: data.payeeId,
+        description: data.description,
+        categoryId: data.categoryId,
+        status: data.status,
+        notes: data.notes
+      })
+      .returning({ id: transactions.id });
+    await syncTransactionTags(transaction.id, req.body.tagNames, tx);
   });
   req.flash("success", "Register transaction created.");
   res.redirect("/transactions");
@@ -131,10 +155,13 @@ export const editTransaction = async (req: Request, res: Response) => {
     return;
   }
 
+  const tagMap = await getTagsForTransactions([transaction.id]);
+
   res.render("layout", {
     title: "Edit Register Transaction",
     view: "transactions/form",
-    transaction,
+    transaction: { ...transaction, tagNames: formatTagNames(tagMap.get(transaction.id) ?? []) },
+    tagOptions: await listTags(),
     ...(await getFormData(transaction.categoryId, transaction.payeeId))
   });
 };
@@ -158,7 +185,8 @@ export const updateTransaction = async (req: Request, res: Response) => {
     return;
   }
 
-  const parsed = transactionSchema.safeParse(req.body);
+  const formBody = await resolvePayeeFormInput(req.body);
+  const parsed = transactionSchema.safeParse(formBody);
   if (!parsed.success || !parsed.data.accountId || parsed.data.status === "void" || !(await categoryIsSelectable(parsed.data.categoryId, existing.categoryId))) {
     req.flash(
       "error",
@@ -168,6 +196,7 @@ export const updateTransaction = async (req: Request, res: Response) => {
       title: "Edit Register Transaction",
       view: "transactions/form",
       transaction: { ...req.body, id: req.params.id },
+      tagOptions: await listTags(),
       ...(await getFormData(existing.categoryId, existing.payeeId))
     });
     return;
@@ -176,20 +205,23 @@ export const updateTransaction = async (req: Request, res: Response) => {
   const data = parsed.data;
   const accountId = data.accountId;
   if (!accountId) throw new Error("Account is required.");
-  await db
-    .update(transactions)
-    .set({
-      date: data.date,
-      amount: toMoney(data.amount),
-      accountId,
-      payeeId: data.payeeId,
-      description: data.description,
-      categoryId: data.categoryId,
-      status: data.status,
-      notes: data.notes,
-      updatedAt: new Date()
-    })
-    .where(eq(transactions.id, req.params.id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(transactions)
+      .set({
+        date: data.date,
+        amount: toMoney(data.amount),
+        accountId,
+        payeeId: data.payeeId,
+        description: data.description,
+        categoryId: data.categoryId,
+        status: data.status,
+        notes: data.notes,
+        updatedAt: new Date()
+      })
+      .where(eq(transactions.id, req.params.id));
+    await syncTransactionTags(req.params.id, req.body.tagNames, tx);
+  });
   req.flash("success", "Register transaction updated.");
   res.redirect("/transactions");
 };

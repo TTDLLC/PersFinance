@@ -156,11 +156,15 @@ export const tags = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
+    normalizedName: text("normalized_name").notNull(),
+    color: text("color").notNull().default("gray"),
+    description: text("description"),
     active: boolean("active").notNull().default(true),
     ...timestamps
   },
   (table) => ({
-    activeNameIdx: uniqueIndex("tags_active_name_unique").on(table.name, table.active)
+    activeNameIdx: uniqueIndex("tags_active_name_unique").on(table.name, table.active),
+    normalizedNameIdx: uniqueIndex("tags_normalized_name_unique").on(table.normalizedName)
   })
 );
 

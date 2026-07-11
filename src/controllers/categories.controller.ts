@@ -15,6 +15,11 @@ const queryFlag = (value: unknown, defaultValue: boolean) => {
 
 const normalizeName = (name: string) => name.trim().toLowerCase();
 
+const searchTerm = (value: unknown) => {
+  const lastValue = Array.isArray(value) ? value[value.length - 1] : value;
+  return typeof lastValue === "string" ? lastValue.trim() : "";
+};
+
 const activeNameExists = async (name: string, exceptId?: string) => {
   const filters = [eq(categories.active, true), sql`lower(${categories.name}) = ${normalizeName(name)}`];
   if (exceptId) filters.push(ne(categories.id, exceptId));
@@ -30,28 +35,36 @@ const categoryUsageCount = async (categoryId: string) => {
   return usage?.count ?? 0;
 };
 
-const categoryRows = async (showArchived: boolean) => {
-  const filters = showArchived ? undefined : eq(categories.active, true);
+const categoryRows = async (showArchived: boolean, search: string) => {
+  const filters = [
+    showArchived ? undefined : eq(categories.active, true),
+    search ? sql`lower(${categories.name}) like ${`%${search.toLowerCase()}%`}` : undefined
+  ].filter((filter): filter is NonNullable<typeof filter> => Boolean(filter));
   return db
     .select({
       id: categories.id,
       name: categories.name,
       type: categories.type,
       displayOrder: categories.displayOrder,
-      active: categories.active
+      active: categories.active,
+      usageCount: sql<number>`count(${transactions.id})::int`
     })
     .from(categories)
-    .where(filters)
+    .leftJoin(transactions, eq(transactions.categoryId, categories.id))
+    .where(filters.length ? and(...filters) : undefined)
+    .groupBy(categories.id)
     .orderBy(desc(categories.active), asc(categories.displayOrder), asc(categories.name));
 };
 
 export const listCategories = async (req: Request, res: Response) => {
   const showArchived = queryFlag(req.query.showArchived, false);
-  const rows = await categoryRows(showArchived);
+  const search = searchTerm(req.query.search);
+  const rows = await categoryRows(showArchived, search);
   res.render("layout", {
     title: "Categories",
     view: "categories/index",
     categories: rows,
+    search,
     showArchived,
     archiveToggleHref: archiveToggleHref("/categories", req.query, showArchived)
   });

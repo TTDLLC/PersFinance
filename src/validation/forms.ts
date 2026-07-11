@@ -5,6 +5,7 @@ export const categoryTypes = ["income", "expense", "debt", "other"] as const;
 export const transactionStatuses = ["entered", "pending", "cleared", "void"] as const;
 export const commitmentFrequencies = ["once", "weekly", "biweekly", "monthly", "quarterly", "yearly"] as const;
 export const commitmentKinds = ["transaction", "transfer"] as const;
+export const tagColors = ["gray", "blue", "green", "teal", "purple", "pink", "red", "orange", "yellow"] as const;
 
 const optionalText = z.string().trim().transform((value) => value || null);
 const requiredText = (field: string) => z.string().trim().min(1, `${field} is required.`);
@@ -43,6 +44,12 @@ export const categorySchema = z.object({
 export const payeeSchema = z.object({
   name: requiredText("Payee name"),
   notes: optionalText
+});
+
+export const tagSchema = z.object({
+  name: requiredText("Tag name"),
+  color: z.enum(tagColors).default("gray"),
+  description: optionalText
 });
 
 export const transactionSchema = z.object({

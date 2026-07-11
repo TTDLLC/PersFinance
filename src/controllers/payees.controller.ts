@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { payees } from "../db/schema.js";
+import { payees, transactions } from "../db/schema.js";
 import { getMergeSummary, mergePayees } from "../services/entityMerge.service.js";
 import { firstValidationMessage, payeeSchema } from "../validation/forms.js";
 import { archiveToggleHref } from "./archiveToggle.js";
@@ -15,6 +15,11 @@ const queryFlag = (value: unknown, defaultValue: boolean) => {
 
 const normalizeName = (name: string) => name.trim().toLowerCase();
 
+const searchTerm = (value: unknown) => {
+  const lastValue = Array.isArray(value) ? value[value.length - 1] : value;
+  return typeof lastValue === "string" ? lastValue.trim() : "";
+};
+
 const activeNameExists = async (name: string, exceptId?: string) => {
   const filters = [eq(payees.active, true), sql`lower(${payees.name}) = ${normalizeName(name)}`];
   if (exceptId) filters.push(ne(payees.id, exceptId));
@@ -24,16 +29,30 @@ const activeNameExists = async (name: string, exceptId?: string) => {
 
 export const listPayees = async (req: Request, res: Response) => {
   const showArchived = queryFlag(req.query.showArchived, false);
+  const search = searchTerm(req.query.search);
+  const filters = [
+    showArchived ? undefined : eq(payees.active, true),
+    search ? sql`lower(${payees.name}) like ${`%${search.toLowerCase()}%`}` : undefined
+  ].filter((filter): filter is NonNullable<typeof filter> => Boolean(filter));
   const rows = await db
-    .select()
+    .select({
+      id: payees.id,
+      name: payees.name,
+      notes: payees.notes,
+      active: payees.active,
+      usageCount: sql<number>`count(${transactions.id})::int`
+    })
     .from(payees)
-    .where(showArchived ? undefined : eq(payees.active, true))
+    .leftJoin(transactions, eq(transactions.payeeId, payees.id))
+    .where(filters.length ? and(...filters) : undefined)
+    .groupBy(payees.id)
     .orderBy(desc(payees.active), asc(payees.name));
 
   res.render("layout", {
     title: "Payees",
     view: "payees/index",
     payees: rows,
+    search,
     showArchived,
     archiveToggleHref: archiveToggleHref("/payees", req.query, showArchived)
   });

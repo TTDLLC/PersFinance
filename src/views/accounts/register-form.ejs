@@ -1,3 +1,4 @@
+<% const safeTagOptions = locals.tagOptions || []; %>
 <section class="page-header">
   <h1><%= transaction.id ? "Edit Transaction" : "New Register Entry" %></h1>
 </section>
@@ -19,7 +20,8 @@
     </fieldset>
 
     <label class="register-field-date">Date<input type="date" name="date" value="<%= transaction.date || transfer.date || "" %>" required></label>
-    <label class="register-field-payee" data-register-transaction-field>Payee
+    <label class="register-field-payee" data-register-transaction-field>Payee<input name="payeeName" value="<%= transaction.payeeName || transaction.payeeNameInput || "" %>" list="transaction-payee-options" placeholder="Type or choose a payee"></label>
+    <label data-register-transaction-field>Existing Payee
       <select name="payeeId">
         <option value="">Select payee</option>
         <% payees.forEach((payee) => { %><option value="<%= payee.id %>" <%= transaction.payeeId === payee.id ? "selected" : "" %>><%= payee.name %><%= payee.active ? "" : " (Archived)" %></option><% }) %>
@@ -47,6 +49,7 @@
 
     <label class="register-field-category" data-register-transaction-field>Category<select name="categoryId"><option value="">None</option><% categories.forEach((category) => { %><option value="<%= category.id %>" <%= transaction.categoryId === category.id ? "selected" : "" %>><%= category.name %><%= category.active ? "" : " (Archived)" %></option><% }) %></select></label>
     <label class="register-field-saved-name" data-register-transaction-field>Saved Transaction Name<input type="text" name="savedTransactionName" value="<%= transaction.savedTransactionName || "" %>" placeholder="Optional"></label>
+    <label class="full" data-register-transaction-field>Tags<input type="text" name="tagNames" value="<%= transaction.tagNames || "" %>" placeholder="Comma-separated tags" list="transaction-tag-options"></label>
     <label class="full" data-register-transaction-field>Description<textarea name="description"><%= transaction.description || "" %></textarea></label>
     <p class="field-help full" data-register-transaction-field>A Payee or Description is required. Need another payee? <a href="/payees">Manage payees</a>.</p>
     <label class="full">Notes<textarea name="notes"><%= transaction.notes || transfer.notes || "" %></textarea></label>
@@ -59,7 +62,8 @@
 <% } else { %>
   <form method="post" action="/accounts/<%= account.id %>/register/<%= transaction.id %>" class="form grid-form">
     <label>Date<input type="date" name="date" value="<%= transaction.date || "" %>" required></label>
-    <label>Payee
+    <label>Payee<input name="payeeName" value="<%= transaction.payeeName || transaction.payeeNameInput || "" %>" list="transaction-payee-options" placeholder="Type or choose a payee"></label>
+    <label>Existing Payee
       <select name="payeeId">
         <option value="">Select payee</option>
         <% payees.forEach((payee) => { %><option value="<%= payee.id %>" <%= transaction.payeeId === payee.id ? "selected" : "" %>><%= payee.name %><%= payee.active ? "" : " (Archived)" %></option><% }) %>
@@ -69,6 +73,7 @@
     <label>Category<select name="categoryId"><option value="">None</option><% categories.forEach((category) => { %><option value="<%= category.id %>" <%= transaction.categoryId === category.id ? "selected" : "" %>><%= category.name %><%= category.active ? "" : " (Archived)" %></option><% }) %></select></label>
     <label>Amount<input type="number" step="0.01" name="amount" value="<%= transaction.amount || "" %>" required></label>
     <label>Status<select name="status"><% statuses.forEach((status) => { %><option value="<%= status %>" <%= (transaction.status || "entered") === status ? "selected" : "" %>><%= label(status) %></option><% }) %></select></label>
+    <label class="full">Tags<input type="text" name="tagNames" value="<%= transaction.tagNames || "" %>" placeholder="Comma-separated tags" list="transaction-tag-options"></label>
     <label class="full">Description<textarea name="description"><%= transaction.description || "" %></textarea></label>
     <p class="field-help full">A Payee or Description is required.</p>
     <label class="full">Notes<textarea name="notes"><%= transaction.notes || "" %></textarea></label>
@@ -80,3 +85,9 @@
     </form>
   <% } %>
 <% } %>
+<datalist id="transaction-tag-options">
+  <% safeTagOptions.forEach((tag) => { %><option value="<%= tag.name %>"></option><% }) %>
+</datalist>
+<datalist id="transaction-payee-options">
+  <% payees.forEach((payee) => { %><option value="<%= payee.name %>"></option><% }) %>
+</datalist>

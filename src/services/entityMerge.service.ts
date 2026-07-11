@@ -6,10 +6,12 @@ import {
   payees,
   savedTransactions,
   scenarioAdjustments,
+  tags,
+  transactionTags,
   transactions
 } from "../db/schema.js";
 
-export type MergeEntityKind = "payee" | "category";
+export type MergeEntityKind = "payee" | "category" | "tag";
 
 export type MergeCandidate = {
   id: string;
@@ -33,36 +35,65 @@ const compactUnique = (ids: unknown) => {
   return [...new Set(rawIds.map((id) => String(id)).filter(Boolean))];
 };
 
-const entityConfig = (kind: MergeEntityKind) =>
-  kind === "payee"
-    ? {
-        label: "Payee",
-        table: payees,
-        idColumn: payees.id,
-        nameColumn: payees.name,
-        activeColumn: payees.active,
-        references: {
-          transactions: transactions.payeeId,
-          futureCommitments: futureCommitments.payeeId,
-          scenarioAdjustments: scenarioAdjustments.payeeId,
-          savedTransactions: savedTransactions.payeeId
-        }
+const entityConfig = (kind: MergeEntityKind) => {
+  if (kind === "payee") {
+    return {
+      label: "Payee",
+      table: payees,
+      idColumn: payees.id,
+      nameColumn: payees.name,
+      activeColumn: payees.active,
+      references: {
+        transactions: transactions.payeeId,
+        futureCommitments: futureCommitments.payeeId,
+        scenarioAdjustments: scenarioAdjustments.payeeId,
+        savedTransactions: savedTransactions.payeeId
       }
-    : {
-        label: "Category",
-        table: categories,
-        idColumn: categories.id,
-        nameColumn: categories.name,
-        activeColumn: categories.active,
-        references: {
-          transactions: transactions.categoryId,
-          futureCommitments: futureCommitments.categoryId,
-          scenarioAdjustments: scenarioAdjustments.categoryId,
-          savedTransactions: savedTransactions.categoryId
-        }
-      };
+    };
+  }
+
+  if (kind === "tag") {
+    return {
+      label: "Tag",
+      table: tags,
+      idColumn: tags.id,
+      nameColumn: tags.name,
+      activeColumn: tags.active,
+      references: {}
+    };
+  }
+
+  return {
+    label: "Category",
+    table: categories,
+    idColumn: categories.id,
+    nameColumn: categories.name,
+    activeColumn: categories.active,
+    references: {
+      transactions: transactions.categoryId,
+      futureCommitments: futureCommitments.categoryId,
+      scenarioAdjustments: scenarioAdjustments.categoryId,
+      savedTransactions: savedTransactions.categoryId
+    }
+  };
+};
 
 const countReferences = async (kind: MergeEntityKind, ids: string[]) => {
+  if (kind === "tag") {
+    const [transactionRow] = await db
+      .select({ count: sql<number>`count(distinct ${transactionTags.transactionId})::int` })
+      .from(transactionTags)
+      .where(inArray(transactionTags.tagId, ids));
+    const transactionCount = transactionRow?.count ?? 0;
+    return {
+      transactions: transactionCount,
+      futureCommitments: 0,
+      scenarioAdjustments: 0,
+      savedTransactions: 0,
+      total: transactionCount
+    };
+  }
+
   const transactionWhere = kind === "payee" ? inArray(transactions.payeeId, ids) : inArray(transactions.categoryId, ids);
   const commitmentWhere = kind === "payee" ? inArray(futureCommitments.payeeId, ids) : inArray(futureCommitments.categoryId, ids);
   const adjustmentWhere = kind === "payee" ? inArray(scenarioAdjustments.payeeId, ids) : inArray(scenarioAdjustments.categoryId, ids);
@@ -128,7 +159,20 @@ export const mergeEntities = async (kind: MergeEntityKind, rawIds: unknown, surv
   const now = new Date();
 
   await db.transaction(async (tx) => {
-    if (kind === "payee") {
+    if (kind === "tag") {
+      const rows = await tx
+        .select({ transactionId: transactionTags.transactionId })
+        .from(transactionTags)
+        .where(inArray(transactionTags.tagId, mergedAwayIds));
+      if (rows.length) {
+        await tx
+          .insert(transactionTags)
+          .values(rows.map((row) => ({ transactionId: row.transactionId, tagId: survivor })))
+          .onConflictDoNothing();
+      }
+      await tx.delete(transactionTags).where(inArray(transactionTags.tagId, mergedAwayIds));
+      await tx.update(tags).set({ active: false, updatedAt: now }).where(inArray(tags.id, mergedAwayIds));
+    } else if (kind === "payee") {
       await tx.update(transactions).set({ payeeId: survivor, updatedAt: now }).where(inArray(transactions.payeeId, mergedAwayIds));
       await tx.update(futureCommitments).set({ payeeId: survivor, updatedAt: now }).where(inArray(futureCommitments.payeeId, mergedAwayIds));
       await tx.update(scenarioAdjustments).set({ payeeId: survivor, updatedAt: now }).where(inArray(scenarioAdjustments.payeeId, mergedAwayIds));
@@ -138,6 +182,9 @@ export const mergeEntities = async (kind: MergeEntityKind, rawIds: unknown, surv
       await tx.update(futureCommitments).set({ categoryId: survivor, updatedAt: now }).where(inArray(futureCommitments.categoryId, mergedAwayIds));
       await tx.update(scenarioAdjustments).set({ categoryId: survivor, updatedAt: now }).where(inArray(scenarioAdjustments.categoryId, mergedAwayIds));
       await tx.update(savedTransactions).set({ categoryId: survivor, updatedAt: now }).where(inArray(savedTransactions.categoryId, mergedAwayIds));
+    }
+    if (kind === "tag") {
+      return;
     }
     if (kind === "payee") {
       await tx
@@ -158,3 +205,4 @@ export const mergeEntities = async (kind: MergeEntityKind, rawIds: unknown, surv
 
 export const mergePayees = (rawIds: unknown, survivorId: unknown) => mergeEntities("payee", rawIds, survivorId);
 export const mergeCategories = (rawIds: unknown, survivorId: unknown) => mergeEntities("category", rawIds, survivorId);
+export const mergeTags = (rawIds: unknown, survivorId: unknown) => mergeEntities("tag", rawIds, survivorId);

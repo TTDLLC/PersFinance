@@ -6,6 +6,13 @@
   </div>
 </section>
 
+<form class="filter-bar" method="get" action="/categories">
+  <label>Search<input type="search" name="search" value="<%= search || "" %>" placeholder="Find categories"></label>
+  <% if (showArchived) { %><input type="hidden" name="showArchived" value="true"><% } %>
+  <button type="submit">Search</button>
+  <% if (search) { %><a class="button secondary-button" href="/categories<%= showArchived ? "?showArchived=true" : "" %>">Clear</a><% } %>
+</form>
+
 <div class="sort-status" data-category-sort-status aria-live="polite"></div>
 <form method="post" action="/categories/merge/review" data-merge-selection-form>
   <div class="bulk-toolbar">
@@ -14,21 +21,21 @@
   </div>
 
   <table>
-    <thead><tr><th class="select-column"><span class="visually-hidden">Select</span></th><th class="drag-column"><span class="visually-hidden">Move</span></th><th>Name</th><th>Type</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th class="select-column"><span class="visually-hidden">Select</span></th><th class="drag-column"><span class="visually-hidden">Move</span></th><th>Name</th><th>Usage Count</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>
       <% if (!categories.length) { %>
         <tr><td class="empty-state" colspan="6">No categories match the current filter.</td></tr>
       <% } %>
       <% categories.forEach((category) => { %>
         <tr
-          class="<%= category.active ? "sortable-row" : "muted" %>"
+          class="<%= category.active && !search ? "sortable-row" : category.active ? "" : "muted" %>"
           data-category-id="<%= category.id %>"
-          draggable="<%= category.active ? "true" : "false" %>"
+          draggable="<%= category.active && !search ? "true" : "false" %>"
         >
           <td class="select-column"><input type="checkbox" name="selectedCategoryIds" value="<%= category.id %>" data-merge-selection></td>
-          <td class="drag-handle"><%= category.active ? "::" : "" %></td>
-          <td><%= category.name %></td>
-          <td><%= label(category.type) %></td>
+          <td class="drag-handle"><%= category.active && !search ? "::" : "" %></td>
+          <td><%= category.name %><span class="muted reference-description"><%= label(category.type) %></span></td>
+          <td><%= category.usageCount %> transaction<%= category.usageCount === 1 ? "" : "s" %></td>
           <td><span class="status"><%= category.active ? "Active" : "Archived" %></span></td>
           <td class="actions"><a class="small-button" href="/categories/<%= category.id %>/edit">Edit</a></td>
         </tr>

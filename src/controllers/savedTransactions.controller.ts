@@ -8,6 +8,8 @@ import {
   savedTransactionFormData,
   savedTransactionToRegisterDraft
 } from "../services/savedTransactions.service.js";
+import { resolvePayeeFormInput } from "../services/payeeInput.service.js";
+import { listTags } from "../services/transactionTags.service.js";
 import {
   firstValidationMessage,
   savedTransactionSchema,
@@ -43,7 +45,8 @@ export const createSavedTransactionFromRegister = async (req: Request, res: Resp
     return;
   }
 
-  const parsed = transactionSchema.safeParse({ ...req.body, accountId: account.id, status: req.body.status || "entered" });
+  const formBody = await resolvePayeeFormInput(req.body);
+  const parsed = transactionSchema.safeParse({ ...formBody, accountId: account.id, status: req.body.status || "entered" });
   if (!parsed.success) {
     req.flash("error", firstValidationMessage(parsed.error));
     res.redirect(`/accounts/${account.id}/register/new`);
@@ -90,6 +93,7 @@ export const enterSavedTransaction = async (req: Request, res: Response) => {
     entryMode: "transaction",
     transferAccounts: [],
     statuses: transactionStatuses.filter((status) => status !== "void"),
+    tagOptions: await listTags(),
     ...(await savedTransactionFormData(account.id, savedTransaction.categoryId, savedTransaction.payeeId))
   });
 };

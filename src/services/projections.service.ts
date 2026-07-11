@@ -6,7 +6,17 @@ import { advanceDueDate, isoToday } from "./futureCommitments.service.js";
 import { listActiveScenarioIdsForAccount } from "./scenarios.service.js";
 
 export const defaultProjectionWindowDays = 30;
-export const maxProjectionWindowDays = 730;
+export const projectionWindowOptions = [
+  { value: 30, label: "30 days" },
+  { value: 60, label: "60 days" },
+  { value: 90, label: "90 days" },
+  { value: 180, label: "180 days" },
+  { value: 365, label: "365 days" },
+  { value: 730, label: "2 years" },
+  { value: 1825, label: "5 years" },
+  { value: 3650, label: "10 years" }
+] as const;
+export const maxProjectionWindowDays = projectionWindowOptions[projectionWindowOptions.length - 1].value;
 export const normalizeProjectionWindowDays = (windowDays: number | undefined) => {
   if (!Number.isFinite(windowDays)) return defaultProjectionWindowDays;
   const normalized = Math.trunc(Number(windowDays));

@@ -1,0 +1,44 @@
+<section class="page-header row">
+  <div><h1>Tags</h1><p>Reusable labels for filtering and scanning register activity.</p></div>
+  <div class="form-actions">
+    <a class="button" href="/tags/new">New Tag</a>
+    <a class="button secondary-button" href="<%= archiveToggleHref %>"><%= showArchived ? "Hide Archived" : "Show Archived" %></a>
+  </div>
+</section>
+
+<form class="filter-bar" method="get" action="/tags">
+  <label>Search<input type="search" name="search" value="<%= search || "" %>" placeholder="Find tags"></label>
+  <% if (showArchived) { %><input type="hidden" name="showArchived" value="true"><% } %>
+  <button type="submit">Search</button>
+  <% if (search) { %><a class="button secondary-button" href="/tags<%= showArchived ? "?showArchived=true" : "" %>">Clear</a><% } %>
+</form>
+
+<form method="post" action="/tags/merge/review" data-merge-selection-form>
+  <div class="bulk-toolbar">
+    <span class="hint" data-merge-selection-count>Select two or more tags to merge.</span>
+    <button type="submit" class="secondary-button" data-merge-selection-submit disabled>Merge Selected</button>
+  </div>
+
+  <table>
+    <thead><tr><th class="select-column"><span class="visually-hidden">Select</span></th><th>Name</th><th>Usage Count</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>
+      <% if (!tags.length) { %>
+        <tr><td class="empty-state" colspan="5">No tags match the current filter.</td></tr>
+      <% } %>
+      <% tags.forEach((tag) => { %>
+        <tr class="<%= tag.active ? "" : "muted" %>">
+          <td class="select-column"><input type="checkbox" name="selectedTagIds" value="<%= tag.id %>" data-merge-selection></td>
+          <td>
+            <span class="tag-chip tag-<%= tag.color || "gray" %>"><%= tag.name %></span>
+            <% if (tag.description) { %><span class="muted reference-description"><%= tag.description %></span><% } %>
+          </td>
+          <td><%= tag.usageCount %> transaction<%= tag.usageCount === 1 ? "" : "s" %></td>
+          <td><span class="status"><%= tag.active ? "Active" : "Archived" %></span></td>
+          <td class="actions">
+            <a class="small-button" href="/tags/<%= tag.id %>/edit">Edit</a>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</form>
