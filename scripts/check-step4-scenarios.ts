@@ -334,8 +334,28 @@ const main = async () => {
     await postForm(`${server.baseUrl}/scenarios/${scenario.id}/items/${items[0].id}/archive`, cookie, new URLSearchParams());
     const archivedItem = (await listScenarioCommitments(scenario.id)).find((item) => item.name === "Bigger bonus" && !item.active);
     assert(archivedItem, "Archive scenario item through HTTP should retain but deactivate the row.");
-    const detailWithArchivedItem = await getHtml(`${server.baseUrl}/scenarios/${scenario.id}`, cookie);
+    const activeOnlyDetailAfterArchive = await getHtml(`${server.baseUrl}/scenarios/${scenario.id}`, cookie);
+    assert(!activeOnlyDetailAfterArchive.html.includes("Bigger bonus"), "Archived scenario items should be hidden from scenario detail by default.");
+    assert(activeOnlyDetailAfterArchive.html.includes("Show Archived"), "Scenario detail should offer Show Archived when archived items are hidden.");
+    const archivedItemPromoteResponse = await postForm(`${server.baseUrl}/scenarios/${scenario.id}/items/promote`, cookie, new URLSearchParams({ itemIds: archivedItem.id }));
+    assert(archivedItemPromoteResponse.status === 302, "Archived scenario item promotion attempts should redirect.");
+    const archivedAfterPromoteAttempt = (await listScenarioCommitments(scenario.id)).find((item) => item.id === archivedItem.id);
+    assert(
+      archivedAfterPromoteAttempt && !archivedAfterPromoteAttempt.active && !archivedAfterPromoteAttempt.includeInBaseline,
+      "Archived scenario items should not be promotable."
+    );
+    const detailWithArchivedItem = await getHtml(`${server.baseUrl}/scenarios/${scenario.id}?showArchived=true`, cookie);
+    assert(detailWithArchivedItem.html.includes("Bigger bonus") && detailWithArchivedItem.html.includes("Archived"), "Show Archived should reveal archived scenario items with status.");
+    assert(detailWithArchivedItem.html.includes("Hide Archived"), "Scenario detail should offer Hide Archived when archived items are shown.");
     assert(!detailWithArchivedItem.html.includes(`value="${archivedItem.id}" form="scenario-item-selection-form"`), "Archived scenario items should not receive checkboxes.");
+    assert(detailWithArchivedItem.html.includes(`/scenarios/${scenario.id}/items/${archivedItem.id}`), "Archived scenario items should keep the read-only View action.");
+    assert(!detailWithArchivedItem.html.includes(`/scenarios/${scenario.id}/items/${archivedItem.id}/edit`), "Archived scenario items should not show Edit.");
+    assert(!detailWithArchivedItem.html.includes(`/scenarios/${scenario.id}/items/${archivedItem.id}/archive`), "Archived scenario items should not show Archive.");
+    assert(!detailWithArchivedItem.html.includes(`/scenarios/${scenario.id}/items/${archivedItem.id}/promote`), "Archived scenario items should not show Promote.");
+    assert((activeOnlyDetailAfterArchive.html.match(/data-scenario-item-checkbox/g) ?? []).length === 2, "Active-only detail should select from visible eligible items only.");
+    assert((detailWithArchivedItem.html.match(/data-scenario-item-checkbox/g) ?? []).length === 2, "Show Archived should not add archived rows to the bulk selection count.");
+    const detailAfterHideArchived = await getHtml(`${server.baseUrl}/scenarios/${scenario.id}`, cookie);
+    assert(!detailAfterHideArchived.html.includes("Bigger bonus") && detailAfterHideArchived.html.includes("Show Archived"), "Hide Archived should return to the active-only view.");
 
     await createScenarioCommitment({
       scenarioId: scenario.id,

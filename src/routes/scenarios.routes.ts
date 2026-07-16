@@ -7,6 +7,7 @@ import {
   payees
 } from "../db/schema.js";
 import { requireAuth } from "../middleware/auth.js";
+import { archiveToggleHref } from "../controllers/archiveToggle.js";
 import {
   archiveScenarioController,
   createScenarioController,
@@ -82,6 +83,8 @@ const selectedItemIds = (value: unknown) => {
 
 const promotionMessage = (count: number) => `${count} scenario item${count === 1 ? " was" : "s were"} promoted to Future Commitments.`;
 
+const queryFlag = (value: unknown) => value === "true" || value === "1" || value === "on";
+
 export const scenariosRoutes = Router();
 
 scenariosRoutes.use(requireAuth);
@@ -91,6 +94,7 @@ scenariosRoutes.post("/", createScenarioController);
 
 scenariosRoutes.get("/:id", async (req, res, next) => {
   try {
+    const showArchivedItems = queryFlag(req.query.showArchived) || queryFlag(req.query.showAll);
     const scenario = await getScenario(req.params.id);
     if (!scenario) {
       req.flash("error", "Scenario not found.");
@@ -102,7 +106,9 @@ scenariosRoutes.get("/:id", async (req, res, next) => {
       view: "scenarios/detail",
       scenario,
       accounts: await getScenarioAccountOptions(scenario.id),
-      items: await listScenarioCommitments(scenario.id)
+      items: await listScenarioCommitments(scenario.id, { includeInactive: showArchivedItems }),
+      showArchivedItems,
+      archivedItemsToggleHref: archiveToggleHref(`/scenarios/${scenario.id}`, req.query, showArchivedItems, { aliases: ["showAll"] })
     });
   } catch (error) {
     next(error);

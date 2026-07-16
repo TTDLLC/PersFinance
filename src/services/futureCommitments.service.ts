@@ -251,8 +251,11 @@ export type ScenarioCommitmentInput = {
   active?: boolean;
 };
 
-export const listScenarioCommitments = async (scenarioId: string) =>
-  db
+export const listScenarioCommitments = async (scenarioId: string, options?: { includeInactive?: boolean }) => {
+  const conditions = [eq(futureCommitments.scenarioId, scenarioId)];
+  if (options?.includeInactive === false) conditions.push(eq(futureCommitments.active, true));
+
+  return db
     .select({
       id: futureCommitments.id,
       kind: futureCommitments.kind,
@@ -285,8 +288,9 @@ export const listScenarioCommitments = async (scenarioId: string) =>
     .leftJoin(accounts, eq(futureCommitments.accountId, accounts.id))
     .leftJoin(transferFromAccounts, eq(futureCommitments.transferFromAccountId, transferFromAccounts.id))
     .leftJoin(transferToAccounts, eq(futureCommitments.transferToAccountId, transferToAccounts.id))
-    .where(eq(futureCommitments.scenarioId, scenarioId))
+    .where(and(...conditions))
     .orderBy(desc(futureCommitments.active), asc(futureCommitments.nextDueDate), asc(futureCommitments.name));
+};
 
 export const listScenarioAccounts = async (scenarioId: string) =>
   db

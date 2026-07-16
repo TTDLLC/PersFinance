@@ -54,8 +54,11 @@
   <div>
     <section class="card">
       <div class="scenario-items-heading">
-        <h2>Scenario Items</h2>
-        <span class="hint">Promoted items stay here as the scenario record.</span>
+        <div>
+          <h2>Scenario Items</h2>
+          <span class="hint">Promoted items stay here as the scenario record.</span>
+        </div>
+        <a class="button secondary-button" href="<%= archivedItemsToggleHref %>"><%= showArchivedItems ? "Hide Archived" : "Show Archived" %></a>
       </div>
       <form id="scenario-item-selection-form" method="post" action="/scenarios/<%= scenario.id %>/items/promote" data-scenario-selection-form></form>
       <div class="bulk-toolbar scenario-bulk-toolbar" data-scenario-selection-toolbar>
@@ -90,7 +93,7 @@
         <tbody>
           <% if (!items || !items.length) { %>
             <tr>
-              <td class="empty-state" colspan="10">No scenario items yet.</td>
+              <td class="empty-state" colspan="10"><%= showArchivedItems ? "No scenario items yet." : "No active scenario items yet." %></td>
             </tr>
           <% } else { %>
             <% items.forEach((item) => { %>

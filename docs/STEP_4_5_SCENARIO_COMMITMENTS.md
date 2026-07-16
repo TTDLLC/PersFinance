@@ -49,6 +49,7 @@ Scenario detail is the planning workspace:
 - scenario items show account, amount, frequency, dates, payee, category, notes, and active state
 - item status is shown as `Scenario Only`, `Promoted`, and/or `Archived`
 - active scenario-only items display selection checkboxes
+- archived scenario items are hidden by default and can be shown with the Scenario Details `Show Archived` control
 - Select All selects only currently visible, eligible scenario-only items
 - Clear Selection clears the current item selection
 - Promote Selected is disabled until at least one eligible item is selected
