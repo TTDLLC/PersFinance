@@ -316,6 +316,9 @@ export const getScenarioCommitment = async (scenarioId: string, commitmentId: st
   return row ?? null;
 };
 
+export const isScenarioCommitmentPromotable = (commitment: Pick<typeof futureCommitments.$inferSelect, "active" | "includeInBaseline">) =>
+  commitment.active && !commitment.includeInBaseline;
+
 export const createScenarioCommitment = async (input: ScenarioCommitmentInput) =>
   db
     .insert(futureCommitments)
@@ -327,32 +330,81 @@ export const createScenarioCommitment = async (input: ScenarioCommitmentInput) =
     .returning();
 
 export const updateScenarioCommitment = async (scenarioId: string, commitmentId: string, input: Omit<ScenarioCommitmentInput, "scenarioId">) =>
-  db
-    .update(futureCommitments)
-    .set({
-      ...normalizeCommitmentValues(input),
-      scenarioId,
-      updatedAt: new Date()
-    })
-    .where(and(eq(futureCommitments.scenarioId, scenarioId), eq(futureCommitments.id, commitmentId)))
-    .returning();
+  db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ includeInBaseline: futureCommitments.includeInBaseline })
+      .from(futureCommitments)
+      .where(and(eq(futureCommitments.scenarioId, scenarioId), eq(futureCommitments.id, commitmentId)))
+      .limit(1);
+    if (!existing) throw new Error("Scenario item not found.");
+    if (existing.includeInBaseline) throw new Error("Promoted scenario items must be edited from Future Commitments.");
+
+    return tx
+      .update(futureCommitments)
+      .set({
+        ...normalizeCommitmentValues(input),
+        scenarioId,
+        updatedAt: new Date()
+      })
+      .where(and(eq(futureCommitments.scenarioId, scenarioId), eq(futureCommitments.id, commitmentId), eq(futureCommitments.includeInBaseline, false)))
+      .returning();
+  });
 
 export const archiveScenarioCommitment = async (scenarioId: string, commitmentId: string) =>
   db
     .update(futureCommitments)
     .set({ active: false, updatedAt: new Date() })
-    .where(and(eq(futureCommitments.scenarioId, scenarioId), eq(futureCommitments.id, commitmentId)))
+    .where(and(eq(futureCommitments.scenarioId, scenarioId), eq(futureCommitments.id, commitmentId), eq(futureCommitments.includeInBaseline, false)))
     .returning();
 
 export const promoteScenarioCommitment = async (scenarioId: string, commitmentId: string) =>
-  db
-    .update(futureCommitments)
-    .set({ includeInBaseline: true, updatedAt: new Date() })
-    .where(
-      and(
-        eq(futureCommitments.scenarioId, scenarioId),
-        eq(futureCommitments.id, commitmentId),
-        eq(futureCommitments.includeInBaseline, false)
+  promoteScenarioCommitments(scenarioId, [commitmentId]);
+
+export const promoteScenarioCommitments = async (scenarioId: string, commitmentIds: string[]) => {
+  const selectedIds = [...new Set(commitmentIds.filter(Boolean))];
+  if (!selectedIds.length) return { requestedCount: 0, promotedCount: 0, alreadyPromotedCount: 0, ineligibleCount: 0 };
+
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: futureCommitments.id,
+        active: futureCommitments.active,
+        includeInBaseline: futureCommitments.includeInBaseline
+      })
+      .from(futureCommitments)
+      .where(and(eq(futureCommitments.scenarioId, scenarioId), inArray(futureCommitments.id, selectedIds)));
+
+    const foundIds = new Set(rows.map((row) => row.id));
+    const missingCount = selectedIds.filter((id) => !foundIds.has(id)).length;
+    const alreadyPromotedCount = rows.filter((row) => row.includeInBaseline).length;
+    const eligibleIds = rows.filter(isScenarioCommitmentPromotable).map((row) => row.id);
+    const ineligibleCount = missingCount + rows.length - alreadyPromotedCount - eligibleIds.length;
+
+    if (missingCount || ineligibleCount) {
+      throw new Error("One or more selected scenario items are no longer eligible for promotion.");
+    }
+    if (!eligibleIds.length) {
+      return { requestedCount: selectedIds.length, promotedCount: 0, alreadyPromotedCount, ineligibleCount: 0 };
+    }
+
+    const promoted = await tx
+      .update(futureCommitments)
+      .set({ includeInBaseline: true, updatedAt: new Date() })
+      .where(
+        and(
+          eq(futureCommitments.scenarioId, scenarioId),
+          inArray(futureCommitments.id, eligibleIds),
+          eq(futureCommitments.active, true),
+          eq(futureCommitments.includeInBaseline, false)
+        )
       )
-    )
-    .returning();
+      .returning({ id: futureCommitments.id });
+
+    return {
+      requestedCount: selectedIds.length,
+      promotedCount: promoted.length,
+      alreadyPromotedCount,
+      ineligibleCount: 0
+    };
+  });
+};

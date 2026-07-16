@@ -22,8 +22,10 @@ import {
   archiveScenarioCommitment,
   createScenarioCommitment,
   getScenarioCommitment,
+  isScenarioCommitmentPromotable,
   listScenarioCommitments,
   promoteScenarioCommitment,
+  promoteScenarioCommitments,
   updateScenarioCommitment
 } from "../services/futureCommitments.service.js";
 import { commitmentFrequencies, firstValidationMessage, futureCommitmentSchema } from "../validation/forms.js";
@@ -71,6 +73,14 @@ const parseScenarioItem = (body: unknown) => {
   if (parsed.data.kind !== "transfer" && !parsed.data.accountId) throw new Error("Scenario item account is required.");
   return parsed.data;
 };
+
+const selectedItemIds = (value: unknown) => {
+  if (Array.isArray(value)) return value.map(String).filter(Boolean);
+  if (typeof value === "string" && value) return [value];
+  return [];
+};
+
+const promotionMessage = (count: number) => `${count} scenario item${count === 1 ? " was" : "s were"} promoted to Future Commitments.`;
 
 export const scenariosRoutes = Router();
 
@@ -121,6 +131,21 @@ scenariosRoutes.get("/:id/edit", async (req, res, next) => {
 scenariosRoutes.post("/:id", updateScenarioController);
 scenariosRoutes.post("/:id/archive", archiveScenarioController);
 
+scenariosRoutes.post("/:id/items/promote", async (req, res, next) => {
+  try {
+    const result = await promoteScenarioCommitments(req.params.id, selectedItemIds(req.body.itemIds));
+    if (result.promotedCount > 0) {
+      req.flash("success", promotionMessage(result.promotedCount));
+    } else {
+      req.flash("error", "No selected scenario items were eligible for promotion.");
+    }
+    res.redirect(`/scenarios/${req.params.id}`);
+  } catch (error) {
+    req.flash("error", error instanceof Error ? error.message : "Could not promote selected scenario items.");
+    res.redirect(`/scenarios/${req.params.id}`);
+  }
+});
+
 scenariosRoutes.get("/:id/items/new", async (req, res, next) => {
   try {
     const scenario = await getScenario(req.params.id);
@@ -170,6 +195,11 @@ scenariosRoutes.get("/:id/items/:itemId/edit", async (req, res, next) => {
       res.redirect(`/scenarios/${req.params.id}`);
       return;
     }
+    if (item.includeInBaseline) {
+      req.flash("error", "Promoted scenario items must be edited from Future Commitments.");
+      res.redirect(`/scenarios/${req.params.id}/items/${req.params.itemId}`);
+      return;
+    }
     res.render("layout", {
       title: "Edit Scenario Item",
       view: "scenarios/item-form",
@@ -182,8 +212,32 @@ scenariosRoutes.get("/:id/items/:itemId/edit", async (req, res, next) => {
   }
 });
 
+scenariosRoutes.get("/:id/items/:itemId", async (req, res, next) => {
+  try {
+    const scenario = await getScenario(req.params.id);
+    const item = await getScenarioCommitment(req.params.id, req.params.itemId);
+    if (!scenario || !item) {
+      req.flash("error", "Scenario item not found.");
+      res.redirect(`/scenarios/${req.params.id}`);
+      return;
+    }
+    res.render("layout", {
+      title: "View Scenario Item",
+      view: "scenarios/item-form",
+      scenario,
+      item,
+      readOnly: true,
+      ...(await itemFormData())
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 scenariosRoutes.post("/:id/items/:itemId", async (req, res, next) => {
   try {
+    const existing = await getScenarioCommitment(req.params.id, req.params.itemId);
+    if (existing?.includeInBaseline) throw new Error("Promoted scenario items must be edited from Future Commitments.");
     const data = parseScenarioItem(req.body);
     await updateScenarioCommitment(req.params.id, req.params.itemId, data);
     req.flash("success", "Scenario item updated.");
@@ -204,8 +258,12 @@ scenariosRoutes.post(
         res.redirect(`/scenarios/${req.params.id}`);
         return;
       }
-      await archiveScenarioCommitment(req.params.id, req.params.itemId);
-      req.flash("success", "Scenario item archived.");
+      if (existing.includeInBaseline) {
+        req.flash("error", "Promoted scenario items cannot be archived from the scenario.");
+      } else {
+        const archived = await archiveScenarioCommitment(req.params.id, req.params.itemId);
+        req.flash(archived.length ? "success" : "error", archived.length ? "Scenario item archived." : "Scenario item could not be archived.");
+      }
       res.redirect(`/scenarios/${req.params.id}`);
     } catch (error) {
       next(error);
@@ -215,11 +273,14 @@ scenariosRoutes.post(
 
 scenariosRoutes.post("/:id/items/:itemId/promote", async (req, res, next) => {
   try {
-    const [promoted] = await promoteScenarioCommitment(req.params.id, req.params.itemId);
-    if (!promoted) {
-      req.flash("error", "Scenario item could not be promoted.");
+    const existing = await getScenarioCommitment(req.params.id, req.params.itemId);
+    if (!existing) {
+      req.flash("error", "Scenario item not found.");
+    } else if (!isScenarioCommitmentPromotable(existing)) {
+      req.flash("error", "Scenario item is not eligible for promotion.");
     } else {
-      req.flash("success", "Scenario item included in baseline.");
+      const result = await promoteScenarioCommitment(req.params.id, req.params.itemId);
+      req.flash(result.promotedCount ? "success" : "error", result.promotedCount ? promotionMessage(result.promotedCount) : "Scenario item could not be promoted.");
     }
     res.redirect(`/scenarios/${req.params.id}`);
   } catch (error) {

@@ -348,6 +348,13 @@ tr:last-child td {
   margin: 0;
 }
 
+.bulk-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .bulk-toolbar {
   align-items: center;
   background: var(--panel);
@@ -359,6 +366,36 @@ tr:last-child td {
   justify-content: space-between;
   margin-bottom: 12px;
   padding: 12px 14px;
+}
+
+.scenario-items-heading {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+}
+
+.scenario-bulk-toolbar {
+  margin-top: 8px;
+}
+
+.selection-column {
+  text-align: center;
+  width: 72px;
+}
+
+.scenario-row-checkbox {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+  min-height: 32px;
+  min-width: 32px;
+}
+
+.scenario-row-checkbox input {
+  height: 18px;
+  width: 18px;
 }
 
 .account-type-row th {

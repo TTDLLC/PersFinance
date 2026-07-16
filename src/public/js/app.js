@@ -75,6 +75,8 @@ document.querySelectorAll("[data-reconcile-form]").forEach((form) => {
 });
 
 document.querySelectorAll("[data-commitment-kind-form]").forEach((form) => {
+  if (form.dataset.readOnly !== undefined) return;
+
   const syncCommitmentKind = () => {
     const kind = form.querySelector("input[name='kind']:checked")?.value || "transaction";
     const toAccount = form.querySelector("[data-commitment-to-account]");
@@ -173,6 +175,48 @@ document.querySelectorAll("[data-merge-survivor-name]").forEach((target) => {
 
   form.querySelectorAll("input[name='survivorId']").forEach((input) => input.addEventListener("change", syncSurvivorName));
   syncSurvivorName();
+});
+
+document.querySelectorAll("[data-scenario-selection-form]").forEach((form) => {
+  const checkboxes = [...document.querySelectorAll(`[form="${form.id}"][data-scenario-item-checkbox]`)];
+  const toolbar = document.querySelector("[data-scenario-selection-toolbar]");
+  const selectAllButton = toolbar?.querySelector("[data-scenario-select-all]");
+  const clearButton = toolbar?.querySelector("[data-scenario-clear-selection]");
+  const countText = toolbar?.querySelector("[data-scenario-selection-count]");
+  const promoteButton = toolbar?.querySelector("[data-scenario-promote-selected]");
+
+  const selectedCount = () => checkboxes.filter((input) => input.checked).length;
+  const syncScenarioSelection = () => {
+    const count = selectedCount();
+    if (countText) countText.textContent = `${count} selected`;
+    if (promoteButton instanceof HTMLButtonElement) promoteButton.disabled = count === 0;
+  };
+
+  checkboxes.forEach((input) => input.addEventListener("change", syncScenarioSelection));
+  selectAllButton?.addEventListener("click", () => {
+    checkboxes.forEach((input) => {
+      input.checked = true;
+    });
+    syncScenarioSelection();
+  });
+  clearButton?.addEventListener("click", () => {
+    checkboxes.forEach((input) => {
+      input.checked = false;
+    });
+    syncScenarioSelection();
+  });
+  form.addEventListener("submit", (event) => {
+    const count = selectedCount();
+    if (!count) {
+      event.preventDefault();
+      syncScenarioSelection();
+      return;
+    }
+    const message = `Promote Scenario Items\n\nYou are about to promote ${count} scenario item${count === 1 ? "" : "s"} into Future Commitments.\n\nThese items will become part of your baseline financial plan and will remain visible in this scenario. Future changes must be made from the Future Commitment entries.\n\nPromote ${count} Item${count === 1 ? "" : "s"}?`;
+    if (!window.confirm(message)) event.preventDefault();
+  });
+
+  syncScenarioSelection();
 });
 
 {

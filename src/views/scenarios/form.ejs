@@ -27,7 +27,7 @@
   </fieldset>
 
   <div class="form-actions">
-    <button type="submit">Save Scenario</button>
+    <button type="submit"><%= scenario && scenario.id ? "Save Scenario" : "Next" %></button>
     <a class="button secondary-button" href="<%= scenario && scenario.id ? '/scenarios/' + scenario.id : '/scenarios' %>">Cancel</a>
   </div>
 </form>

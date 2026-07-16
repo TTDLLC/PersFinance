@@ -137,6 +137,7 @@ const main = async () => {
 
     const newScenario = await getHtml(`${server.baseUrl}/scenarios/new`, cookie);
     assert(newScenario.response.status === 200 && !newScenario.html.includes('name="accountIds"'), "New scenario form should not require account checkboxes.");
+    assert(newScenario.html.includes(">Next</button>"), "New scenario setup should use Next as the primary action.");
 
     const createScenarioResponse = await postForm(
       `${server.baseUrl}/scenarios`,
@@ -176,6 +177,8 @@ const main = async () => {
     const detail = await getHtml(`${server.baseUrl}/scenarios/${scenario.id}`, cookie);
     assert(detail.html.includes(`${commitmentPrefix} Resort`) && detail.html.includes("Scenario Only"), "Scenario detail should show scenario item and status.");
     assert(detail.html.includes(`${accountPrefix} Checking`), "Scenario detail should derive linked accounts from scenario items.");
+    assert(detail.html.includes("Promote Selected"), "Scenario detail should use the bulk Promote Selected workflow.");
+    assert(!detail.html.includes(`/scenarios/${scenario.id}/items/${scenarioItem.id}/promote`), "Scenario detail should not show a redundant per-item Promote action.");
 
     const commitmentsBeforePromotion = await getHtml(`${server.baseUrl}/commitments`, cookie);
     assert(!commitmentsBeforePromotion.html.includes(`${commitmentPrefix} Resort`), "Future Commitments list should hide scenario-only items.");
@@ -198,10 +201,19 @@ const main = async () => {
     const dueBeforePromotion = await getOverdueCommitments(checking.id, "2026-06-21");
     assert(!dueBeforePromotion.some((item) => item.id === scenarioItem.id), "Due checks should ignore scenario-only items.");
 
-    const promoteResponse = await postForm(`${server.baseUrl}/scenarios/${scenario.id}/items/${scenarioItem.id}/promote`, cookie, new URLSearchParams());
-    assert(promoteResponse.status === 302, "Promoting a scenario item should redirect.");
+    const promoteResponse = await postForm(`${server.baseUrl}/scenarios/${scenario.id}/items/promote`, cookie, new URLSearchParams({ itemIds: scenarioItem.id }));
+    assert(promoteResponse.status === 302, "Promote Selected for one scenario item should redirect.");
     [scenarioItem] = await listScenarioCommitments(scenario.id);
     assert(scenarioItem.includeInBaseline === true, "Promoting should set includeInBaseline=true without duplicating the row.");
+    const detailAfterPromotion = await getHtml(`${server.baseUrl}/scenarios/${scenario.id}`, cookie);
+    assert(detailAfterPromotion.html.includes("1 scenario item was promoted to Future Commitments."), "Single promotion should show singular success count.");
+    assert(detailAfterPromotion.html.includes(`${commitmentPrefix} Resort`) && detailAfterPromotion.html.includes("Promoted"), "Promoted scenario item should remain visible and marked promoted.");
+    assert(detailAfterPromotion.html.includes(`/scenarios/${scenario.id}/items/${scenarioItem.id}`), "Promoted scenario item should show View.");
+    assert(!detailAfterPromotion.html.includes(`/scenarios/${scenario.id}/items/${scenarioItem.id}/edit`), "Promoted scenario item should not show Edit.");
+    assert(!detailAfterPromotion.html.includes(`/scenarios/${scenario.id}/items/${scenarioItem.id}/archive`), "Promoted scenario item should not show Archive.");
+    assert(!detailAfterPromotion.html.includes(`value="${scenarioItem.id}" form="scenario-item-selection-form"`), "Promoted scenario item should not receive a checkbox.");
+    const duplicatePromotion = await postForm(`${server.baseUrl}/scenarios/${scenario.id}/items/promote`, cookie, new URLSearchParams({ itemIds: scenarioItem.id }));
+    assert(duplicatePromotion.status === 302, "Duplicate bulk promotion submission should redirect without creating duplicates.");
 
     const commitmentsAfterPromotion = await getHtml(`${server.baseUrl}/commitments`, cookie);
     assert(commitmentsAfterPromotion.html.includes(`${commitmentPrefix} Resort`), "Future Commitments list should show promoted scenario item.");
