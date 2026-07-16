@@ -47,14 +47,21 @@ Scenario detail is the planning workspace:
 
 - linked account summary is derived from scenario items
 - scenario items show account, amount, frequency, dates, payee, category, notes, and active state
-- item status is shown as `Scenario Only` or `Included in Baseline`
-- scenario-only items can be promoted individually
+- item status is shown as `Scenario Only`, `Promoted`, and/or `Archived`
+- active scenario-only items display selection checkboxes
+- archived scenario items are hidden by default and can be shown with the Scenario Details `Show Archived` control
+- Select All selects only currently visible, eligible scenario-only items
+- Clear Selection clears the current item selection
+- Promote Selected is disabled until at least one eligible item is selected
+- promotion confirmation includes the exact selected-item count
+
+The scenario list keeps active scenarios separate from archived scenarios by default. It shows `View` and `Archive` for active scenarios; editing happens from the Scenario Details page reached by `View`. The initial scenario setup action is labeled `Next` because saving the metadata moves the user into the item-building stage.
 
 Future Commitments remains the baseline workflow. It shows normal baseline commitments and promoted scenario commitments. Scenario-only commitments are hidden from that list. Promoted rows show a simple scenario badge.
 
 ## Promotion
 
-Promotion sets `include_in_baseline = true` on the existing row.
+Promotion sets `include_in_baseline = true` on the existing row. The bulk workflow posts selected item IDs to the service layer, which validates that each requested item still belongs to the scenario and is eligible before updating rows in one transaction.
 
 It does not:
 
@@ -63,13 +70,19 @@ It does not:
 - create a register transaction
 - mutate account balances, statements, reconciliation, or transactions
 
-After promotion, the item remains visible on the scenario detail page and appears in baseline Future Commitment workflows and forecasts.
+After promotion, the item remains visible on the scenario detail page and appears in baseline Future Commitment workflows and forecasts. Promoted scenario rows are locked in the scenario view:
+
+- no checkbox
+- no scenario Edit action
+- no scenario Archive action
+- no Promote action
+- only a read-only View action
+
+The read-only view links to the Future Commitment entry for changes. Future Commitment is the source of truth after promotion; the scenario keeps the planning record and linkage.
 
 ## Unpromotion
 
-Unpromotion is parked for this pass.
-
-There is not yet a reliable commitment-to-transaction linkage that can prove whether a promoted commitment has produced cleared or reconciled accounting activity. Adding unpromotion without that guardrail could make baseline history misleading.
+There is no unpromotion or demotion workflow. Once a scenario item is promoted, future changes belong in Future Commitments.
 
 ## Migration
 

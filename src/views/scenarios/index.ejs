@@ -46,7 +46,6 @@
             <td class="actions">
               <div class="account-actions">
                 <a class="small-button" href="/scenarios/<%= scenario.id %>">View</a>
-                <a class="small-button" href="/scenarios/<%= scenario.id %>/edit">Edit</a>
                 <% if (scenario.active) { %>
                   <form method="post" action="/scenarios/<%= scenario.id %>/archive">
                     <button class="small-button" type="submit">Archive</button>

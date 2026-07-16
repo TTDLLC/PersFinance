@@ -53,10 +53,32 @@
   </div>
   <div>
     <section class="card">
-      <h2>Scenario Items</h2>
+      <div class="scenario-items-heading">
+        <div>
+          <h2>Scenario Items</h2>
+          <span class="hint">Promoted items stay here as the scenario record.</span>
+        </div>
+        <a class="button secondary-button" href="<%= archivedItemsToggleHref %>"><%= showArchivedItems ? "Hide Archived" : "Show Archived" %></a>
+      </div>
+      <form id="scenario-item-selection-form" method="post" action="/scenarios/<%= scenario.id %>/items/promote" data-scenario-selection-form></form>
+      <div class="bulk-toolbar scenario-bulk-toolbar" data-scenario-selection-toolbar>
+        <div class="bulk-actions">
+          <button type="button" class="secondary-button" data-scenario-select-all>Select All</button>
+          <button type="button" class="secondary-button" data-scenario-clear-selection>Clear Selection</button>
+          <span class="hint" data-scenario-selection-count>0 selected</span>
+        </div>
+        <button
+          type="submit"
+          form="scenario-item-selection-form"
+          data-scenario-promote-selected
+          data-confirm-title="Promote Scenario Items"
+          disabled
+        >Promote Selected</button>
+      </div>
       <table>
         <thead>
           <tr>
+            <th class="selection-column">Select</th>
             <th>Next</th>
             <th>Account</th>
             <th>Amount</th>
@@ -71,11 +93,19 @@
         <tbody>
           <% if (!items || !items.length) { %>
             <tr>
-              <td class="empty-state" colspan="9">No scenario items yet.</td>
+              <td class="empty-state" colspan="10"><%= showArchivedItems ? "No scenario items yet." : "No active scenario items yet." %></td>
             </tr>
           <% } else { %>
             <% items.forEach((item) => { %>
+              <% const canSelect = item.active && !item.includeInBaseline; %>
               <tr class="<%= item.active ? "" : "muted" %>">
+                <td class="selection-column">
+                  <% if (canSelect) { %>
+                    <label class="compact-checkbox scenario-row-checkbox" aria-label="Select <%= item.name || 'scenario item' %>">
+                      <input type="checkbox" name="itemIds" value="<%= item.id %>" form="scenario-item-selection-form" data-scenario-item-checkbox>
+                    </label>
+                  <% } %>
+                </td>
                 <td><%= item.nextDueDate %></td>
                 <td>
                   <% if (item.kind === "transfer") { %>
@@ -90,18 +120,15 @@
                 <td><%= item.categoryName || '' %></td>
                 <td><%= item.payeeName || '' %></td>
                 <td>
-                  <span class="status"><%= item.includeInBaseline ? "Included in Baseline" : "Scenario Only" %></span>
+                  <span class="status"><%= item.includeInBaseline ? "Promoted" : "Scenario Only" %></span>
                   <% if (!item.active) { %><span class="status">Archived</span><% } %>
                 </td>
                 <td class="actions">
                   <div class="account-actions">
-                    <a class="small-button" href="/scenarios/<%= scenario.id %>/items/<%= item.id %>/edit">Edit</a>
-                    <% if (item.active && !item.includeInBaseline) { %>
-                      <form method="post" action="/scenarios/<%= scenario.id %>/items/<%= item.id %>/promote">
-                        <button class="small-button" type="submit">Promote</button>
-                      </form>
-                    <% } %>
-                    <% if (item.active) { %>
+                    <% if (item.includeInBaseline || !item.active) { %>
+                      <a class="small-button" href="/scenarios/<%= scenario.id %>/items/<%= item.id %>">View</a>
+                    <% } else { %>
+                      <a class="small-button" href="/scenarios/<%= scenario.id %>/items/<%= item.id %>/edit">Edit</a>
                       <form method="post" action="/scenarios/<%= scenario.id %>/items/<%= item.id %>/archive" onsubmit="return confirm('Archive this scenario item?');">
                         <button class="small-button" type="submit">Archive</button>
                       </form>

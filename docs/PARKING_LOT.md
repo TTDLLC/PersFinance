@@ -66,20 +66,6 @@ PersFinance UI. The current checkbox behavior works well, but the visual
 treatment still feels closer to default browser controls than the rest of the
 app.
 
-### Scenario Promotion Bulk Workflow
-
-Current scenario promotion promotes individual scenario items. Replace or
-supplement that flow with a bulk selection workflow:
-
-- Add checkboxes for scenario items.
-- Add Select All and Clear Selection.
-- Add one primary Promote Selected action.
-- Include a confirmation dialog summarizing selected items before promotion.
-
-Avoid adding a separate Promote All button unless later testing shows it is
-needed. The goal is a safer, clearer flow for promoting several scenario
-commitments or transactions without accidental bulk promotion.
-
 ### Payee Entry Workflow Refinement
 
 Reduce friction during transaction entry by allowing normal text entry and

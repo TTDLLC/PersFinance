@@ -67,7 +67,6 @@ These are likely candidates before broad feature expansion:
 Likely user-facing polish and workflow work:
 
 - Account Register multi-status filter styling polish.
-- Bulk scenario-promotion workflow with selected-item confirmation.
 - Lower-friction payee entry with create-or-match prompts.
 - Better register search, saved filters, and advanced filters.
 - Statement workflow and statement-history improvements.

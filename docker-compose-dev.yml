@@ -14,7 +14,9 @@ services:
       - ttd-network
 
   migrate:
-    build: .
+    build:
+      context: .
+      target: build
     container_name: persfinance-migrate
     env_file:
       - path: .env.docker
@@ -26,7 +28,9 @@ services:
       - tools
 
   seed:
-    build: .
+    build:
+      context: .
+      target: build
     container_name: persfinance-seed
     env_file:
       - path: .env.docker
