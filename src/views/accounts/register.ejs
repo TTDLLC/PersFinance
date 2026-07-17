@@ -1,7 +1,7 @@
 <section class="page-header row">
   <div>
     <h1><%= register.account.name %> Register</h1>
-    <p>
+    <p class="<%= register.lastReconciledNeedsAttention ? "danger-text" : "" %>">
       <% if (register.displayLastReconciledDate) { %>
         Reconciled on <%= register.displayLastReconciledDate %>, Balance: <%= money(register.balance.statementBalance) %>
       <% } else { %>

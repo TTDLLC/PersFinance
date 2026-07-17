@@ -472,10 +472,18 @@ button:disabled {
   margin: 0;
 }
 
+.danger-text {
+  color: var(--danger);
+}
+
 .danger {
   background: var(--danger);
   border-color: var(--danger);
   margin-top: 16px;
+}
+
+.statement-notes p {
+  white-space: pre-wrap;
 }
 
 .form {

@@ -64,6 +64,13 @@
       "when": 1783627200000,
       "tag": "0008_tags_reference_data_v2",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1784246400000,
+      "tag": "0009_account_statement_notes",
+      "breakpoints": true
     }
   ]
 }

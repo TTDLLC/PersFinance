@@ -29,6 +29,7 @@ export type ReconciliationPreview = {
   previousStatementId: string;
   startingBalance: string;
   endingBalance: string;
+  notes: string | null;
   selectedTransactionTotal: string;
   calculatedReconciledBalance: string;
   difference: string;
@@ -216,6 +217,7 @@ export class Account {
       previousStatementId: await previousStatementIdFor(db, this.row),
       startingBalance: toMoney(startingBalance / 100),
       endingBalance: toMoney(endingBalance / 100),
+      notes: input.notes ?? null,
       selectedTransactionTotal: toMoney(selectedTransactionTotal / 100),
       calculatedReconciledBalance: toMoney(calculatedReconciledBalance / 100),
       difference: toMoney((endingBalance - calculatedReconciledBalance) / 100),
