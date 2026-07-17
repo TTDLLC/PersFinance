@@ -26,12 +26,12 @@
           </td>
           <td class="<%= signedClass(account.currentBalance) %>"><%= money(account.currentBalance) %></td>
           <td class="actions account-actions">
-            <a class="small-button" href="/accounts/<%= account.id %>/register">Register</a>
-            <a class="small-button" href="/accounts/<%= account.id %>/forecast">Forecast</a>
-            <a class="small-button" href="/accounts/<%= account.id %>/register/new">New Entry</a>
             <% if (account.showStatementAction) { %>
               <a class="small-button" href="/accounts/<%= account.id %>/statements">Statement</a>
             <% } %>
+            <a class="small-button" href="/accounts/<%= account.id %>/register">Register</a>
+            <a class="small-button" href="/accounts/<%= account.id %>/forecast">Forecast</a>
+            <a class="small-button" href="/accounts/<%= account.id %>/register/new">New Entry</a>
           </td>
         </tr>
       <% }) %>

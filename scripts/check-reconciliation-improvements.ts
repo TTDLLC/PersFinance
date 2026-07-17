@@ -271,8 +271,21 @@ const main = async () => {
       assert(accountsResponse.status === 200, "Accounts route should load.");
       assert(accountSection(accountsHtml, noStatement.id).includes(`href="/accounts/${noStatement.id}/statements">Statement</a>`), "Account with no statements should show Statement.");
       assert(accountSection(accountsHtml, staleStatement.id).includes(`href="/accounts/${staleStatement.id}/statements">Statement</a>`), "31-day-old latest statement should show Statement.");
+      const noStatementRow = accountSection(accountsHtml, noStatement.id);
+      assert(
+        noStatementRow.indexOf(">Statement</a>") < noStatementRow.indexOf(">Register</a>") &&
+          noStatementRow.indexOf(">Register</a>") < noStatementRow.indexOf(">Forecast</a>") &&
+          noStatementRow.indexOf(">Forecast</a>") < noStatementRow.indexOf(">New Entry</a>"),
+        "Statement action should appear first when shown."
+      );
       assert(!accountSection(accountsHtml, exactStatement.id).includes(">Statement</a>"), "Exactly 30-day-old latest statement should not show Statement.");
       assert(!accountSection(accountsHtml, recentStatement.id).includes(">Statement</a>"), "Recent latest statement should not show Statement.");
+      const recentStatementRow = accountSection(accountsHtml, recentStatement.id);
+      assert(
+        recentStatementRow.indexOf(">Register</a>") < recentStatementRow.indexOf(">Forecast</a>") &&
+          recentStatementRow.indexOf(">Forecast</a>") < recentStatementRow.indexOf(">New Entry</a>"),
+        "Accounts without statement attention should keep the primary action order."
+      );
 
       const staleRegisterResponse = await fetch(`${server.baseUrl}/accounts/${registerStale.id}/register`, { headers: { cookie } });
       const staleRegisterHtml = await staleRegisterResponse.text();

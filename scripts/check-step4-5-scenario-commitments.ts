@@ -179,6 +179,42 @@ const main = async () => {
     assert(detail.html.includes(`${accountPrefix} Checking`), "Scenario detail should derive linked accounts from scenario items.");
     assert(detail.html.includes("Promote Selected"), "Scenario detail should use the bulk Promote Selected workflow.");
     assert(!detail.html.includes(`/scenarios/${scenario.id}/items/${scenarioItem.id}/promote`), "Scenario detail should not show a redundant per-item Promote action.");
+    assert(detail.html.includes('name="showArchived" value="true"'), "Scenario detail should offer a Show Archived checkbox.");
+    assert(!detail.html.includes('name="showArchived" value="true" checked'), "Scenario detail should leave Show Archived unchecked by default.");
+
+    const archivedItemName = `${commitmentPrefix} Archived`;
+    const createArchivedItemResponse = await postForm(
+      `${server.baseUrl}/scenarios/${scenario.id}/items`,
+      cookie,
+      new URLSearchParams({
+        name: archivedItemName,
+        accountId: checking.id,
+        amount: "-999.00",
+        frequency: "once",
+        nextDueDate: "2026-06-25",
+        startDate: "2026-06-25",
+        endDate: "",
+        notes: "Archived display filter fixture",
+        payeeId: "",
+        categoryId: "",
+        active: "true"
+      })
+    );
+    assert(createArchivedItemResponse.status === 302, "Second scenario item creation should redirect.");
+    const archivedItem = (await listScenarioCommitments(scenario.id)).find((item) => item.name === archivedItemName);
+    assert(archivedItem, "Archived scenario item fixture should exist before archiving.");
+    const archiveItemResponse = await postForm(`${server.baseUrl}/scenarios/${scenario.id}/items/${archivedItem.id}/archive`, cookie, new URLSearchParams());
+    assert(archiveItemResponse.status === 302, "Scenario item archive should redirect.");
+
+    const defaultArchivedFilterDetail = await getHtml(`${server.baseUrl}/scenarios/${scenario.id}`, cookie);
+    assert(defaultArchivedFilterDetail.html.includes(`${commitmentPrefix} Resort`), "Active scenario items should remain visible by default.");
+    assert(!defaultArchivedFilterDetail.html.includes(archivedItemName), "Archived scenario items should be hidden by default.");
+    const shownArchivedFilterDetail = await getHtml(`${server.baseUrl}/scenarios/${scenario.id}?showArchived=true`, cookie);
+    assert(shownArchivedFilterDetail.html.includes(archivedItemName), "Show Archived should reveal archived scenario items.");
+    assert(shownArchivedFilterDetail.html.includes('name="showArchived" value="true" checked'), "Show Archived checkbox should be checked when enabled.");
+    assert(shownArchivedFilterDetail.html.includes("Archived"), "Revealed archived scenario items should keep archived visual indication.");
+    const hiddenAgainDetail = await getHtml(`${server.baseUrl}/scenarios/${scenario.id}`, cookie);
+    assert(!hiddenAgainDetail.html.includes(archivedItemName), "Turning Show Archived off should hide archived scenario items again.");
 
     const commitmentsBeforePromotion = await getHtml(`${server.baseUrl}/commitments`, cookie);
     assert(!commitmentsBeforePromotion.html.includes(`${commitmentPrefix} Resort`), "Future Commitments list should hide scenario-only items.");
@@ -196,6 +232,10 @@ const main = async () => {
     assert(
       scenarioProjection?.items.filter((item) => item.source === "scenario_commitment" && item.name === `${commitmentPrefix} Resort`).length === 3,
       "Recurring scenario item should generate overlay occurrences only when selected."
+    );
+    assert(
+      !scenarioProjection?.items.some((item) => item.name === archivedItemName),
+      "Archived scenario items should not affect scenario calculations."
     );
 
     const dueBeforePromotion = await getOverdueCommitments(checking.id, "2026-06-21");
