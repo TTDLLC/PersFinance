@@ -159,7 +159,17 @@
         <tr class="future-row">
           <td><%= item.date %></td>
           <td><span class="status"><%= label(item.source) %></span></td>
-          <td><%= item.name %></td>
+          <td>
+            <%= item.name %>
+            <% if (item.source === "calculated_payoff") { %>
+              <div class="muted reference-description">
+                Target before: <%= projectionMoney(item.targetBalanceBeforePayment) %>;
+                cap: <%= projectionMoney(item.maximumPayment) %>;
+                source after: <%= projectionMoney(item.sourceBalanceAfterPayment) %>;
+                target after: <%= projectionMoney(item.targetBalanceAfterPayment) %>.
+              </div>
+            <% } %>
+          </td>
           <td><%= item.payeeName || "" %></td>
           <td><%= item.categoryName || "" %></td>
           <td class="<%= signedClass(item.amount) %>"><%= accountingMoney(item.amount) %></td>

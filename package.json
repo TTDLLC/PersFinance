@@ -16,6 +16,7 @@
     "test:register": "npm run build && node dist/scripts/check-register.js",
     "test:step2": "npm run build && node dist/scripts/check-step2.js",
     "test:forecast": "npm run build && node dist/scripts/check-forecast.js",
+    "test:payoff-rules": "npm run build && node dist/scripts/check-payoff-rules.js",
     "test:merge": "npm run build && node dist/scripts/check-merge.js",
     "test:import": "npm run build && node dist/scripts/check-import.js",
     "test:reconciliation-improvements": "npm run build && node dist/scripts/check-reconciliation-improvements.js",

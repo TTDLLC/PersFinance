@@ -107,6 +107,46 @@ export const transferSchema = z
     path: ["destinationAccountId"]
   });
 
+export const accountForecastPayoffRuleSchema = z
+  .object({
+    active: checkboxBoolean,
+    sourceAccountId: optionalUuid,
+    monthlyPaymentDay: z.coerce
+      .number({ invalid_type_error: "Monthly payment day must be a valid number." })
+      .int("Monthly payment day must be a whole number.")
+      .min(1, "Monthly payment day must be between 1 and 31.")
+      .max(31, "Monthly payment day must be between 1 and 31.")
+      .default(1),
+    maximumPayment: z.preprocess(
+      (value) => (value === "" || value === undefined ? null : value),
+      numberFromForm("Maximum payment").positive("Maximum payment must be greater than zero.").nullable()
+    ),
+    startDate: z.preprocess(
+      (value) => (value === "" || value === undefined ? null : value),
+      requiredDate.refine(validCalendarDate, "A valid start date is required.").nullable()
+    ),
+    endDate: z.preprocess(
+      (value) => (value === "" || value === undefined ? null : value),
+      requiredDate.refine(validCalendarDate, "A valid end date is required.").nullable()
+    )
+  })
+  .refine((value) => !value.active || Boolean(value.sourceAccountId), {
+    message: "Paid from account is required when the payoff rule is enabled.",
+    path: ["sourceAccountId"]
+  })
+  .refine((value) => !value.active || value.maximumPayment !== null, {
+    message: "Maximum payment is required when the payoff rule is enabled.",
+    path: ["maximumPayment"]
+  })
+  .refine((value) => !value.active || Boolean(value.startDate), {
+    message: "Start date is required when the payoff rule is enabled.",
+    path: ["startDate"]
+  })
+  .refine((value) => !value.endDate || !value.startDate || value.endDate >= value.startDate, {
+    message: "End date cannot be before start date.",
+    path: ["endDate"]
+  });
+
 export const futureCommitmentSchema = z
   .object({
     kind: z.enum(commitmentKinds).default("transaction"),
