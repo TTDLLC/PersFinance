@@ -11,7 +11,12 @@ const accountNames = [
   "Forecast Smoke Checking",
   "Forecast Smoke Savings",
   "Forecast Smoke Card",
-  "Forecast Smoke Warning"
+  "Forecast Smoke Warning",
+  "Forecast Smoke Positive Chart",
+  "Forecast Smoke Negative Chart",
+  "Forecast Smoke Zero Lower Chart",
+  "Forecast Smoke Zero Upper Chart",
+  "Forecast Smoke Padding Chart"
 ];
 const commitmentNames = [
   "Forecast Smoke Rent",
@@ -87,6 +92,31 @@ const main = async () => {
     type: "checking",
     startingInformation: { balance: "10.00", date: "2026-01-01" }
   });
+  const positiveChart = await Accounts.createAccount({
+    name: "Forecast Smoke Positive Chart",
+    type: "checking",
+    startingInformation: { balance: "2000.00", date: "2026-01-01" }
+  });
+  const negativeChart = await Accounts.createAccount({
+    name: "Forecast Smoke Negative Chart",
+    type: "checking",
+    startingInformation: { balance: "-6000.00", date: "2026-01-01" }
+  });
+  const zeroLowerChart = await Accounts.createAccount({
+    name: "Forecast Smoke Zero Lower Chart",
+    type: "checking",
+    startingInformation: { balance: "0.00", date: "2026-01-01" }
+  });
+  const zeroUpperChart = await Accounts.createAccount({
+    name: "Forecast Smoke Zero Upper Chart",
+    type: "checking",
+    startingInformation: { balance: "-50.00", date: "2026-01-01" }
+  });
+  const paddingChart = await Accounts.createAccount({
+    name: "Forecast Smoke Padding Chart",
+    type: "checking",
+    startingInformation: { balance: "0.50", date: "2026-01-01" }
+  });
   const passwordHash = await bcrypt.hash(testPassword, 4);
   await db.insert(users).values({ email: testUserEmail, passwordHash, displayName: "Forecast Smoke" });
 
@@ -126,6 +156,41 @@ const main = async () => {
         amount: "-999.00",
         status: "void",
         description: "Void future excluded"
+      },
+      {
+        accountId: positiveChart.id,
+        date: "2026-06-20",
+        amount: "1000.00",
+        status: "entered",
+        description: "Positive chart increase"
+      },
+      {
+        accountId: negativeChart.id,
+        date: "2026-06-20",
+        amount: "-1000.00",
+        status: "entered",
+        description: "Negative chart decrease"
+      },
+      {
+        accountId: zeroLowerChart.id,
+        date: "2026-06-20",
+        amount: "50.00",
+        status: "entered",
+        description: "Zero lower chart increase"
+      },
+      {
+        accountId: zeroUpperChart.id,
+        date: "2026-06-20",
+        amount: "50.00",
+        status: "entered",
+        description: "Zero upper chart increase"
+      },
+      {
+        accountId: paddingChart.id,
+        date: "2026-06-20",
+        amount: "0.10",
+        status: "entered",
+        description: "Padding chart increase"
       }
     ]);
 
@@ -306,6 +371,7 @@ const main = async () => {
       assert(forecastHtml.includes("Low:") && forecastHtml.includes("High:"), "Forecast chart should include low and high summary values.");
       assert(forecastHtml.includes('class="chart-axis-label" x="106"'), "Forecast chart y-axis labels should render in a left gutter.");
       assert(forecastHtml.includes('class="chart-date-label" x="118" y="306"'), "Forecast chart start date should render in the bottom date band.");
+      assert(forecastHtml.includes('class="chart-zero-line"'), "Forecast chart should show the zero line when the padded domain crosses zero.");
       assert(forecastHtml.includes('"date":"2026-06-15","label":"Start","balance":950'), "Chart data should include the projection start balance.");
       assert(forecastHtml.includes('"date":"2026-06-20","label":"Transfer to Forecast Smoke Savings","balance":575'), "Chart data should use projected running balances from the transaction list.");
       assert(forecastHtml.includes("Forecast Smoke Rent"), "Forecast page should show generated future commitment occurrences.");
@@ -376,6 +442,26 @@ const main = async () => {
       assert(dashboardHtml.includes("Forecast Smoke Rent"), "Dashboard should include commitments due soon.");
       assert(dashboardHtml.includes("Forecast Smoke Card Payment"), "Dashboard should include transfer commitments due soon.");
       assert(!dashboardHtml.includes("30-Day Projected Low"), "Dashboard should not show the old account projection table.");
+
+      const positiveChartResponse = await fetch(`${server.baseUrl}/accounts/${positiveChart.id}/forecast?windowDays=30&asOfDate=2026-06-15`, { headers: { cookie } });
+      const positiveChartHtml = await positiveChartResponse.text();
+      assert(positiveChartResponse.status === 200 && !positiveChartHtml.includes('class="chart-zero-line"'), "Forecast chart should not show the zero line when the padded domain is entirely positive.");
+
+      const negativeChartResponse = await fetch(`${server.baseUrl}/accounts/${negativeChart.id}/forecast?windowDays=30&asOfDate=2026-06-15`, { headers: { cookie } });
+      const negativeChartHtml = await negativeChartResponse.text();
+      assert(negativeChartResponse.status === 200 && !negativeChartHtml.includes('class="chart-zero-line"'), "Forecast chart should not show the zero line when the padded domain is entirely negative.");
+
+      const zeroLowerChartResponse = await fetch(`${server.baseUrl}/accounts/${zeroLowerChart.id}/forecast?windowDays=30&asOfDate=2026-06-15`, { headers: { cookie } });
+      const zeroLowerChartHtml = await zeroLowerChartResponse.text();
+      assert(zeroLowerChartResponse.status === 200 && zeroLowerChartHtml.includes('class="chart-zero-line"'), "Forecast chart should show the zero line when raw data starts exactly at zero.");
+
+      const zeroUpperChartResponse = await fetch(`${server.baseUrl}/accounts/${zeroUpperChart.id}/forecast?windowDays=30&asOfDate=2026-06-15`, { headers: { cookie } });
+      const zeroUpperChartHtml = await zeroUpperChartResponse.text();
+      assert(zeroUpperChartResponse.status === 200 && zeroUpperChartHtml.includes('class="chart-zero-line"'), "Forecast chart should show the zero line when raw data ends exactly at zero.");
+
+      const paddingChartResponse = await fetch(`${server.baseUrl}/accounts/${paddingChart.id}/forecast?windowDays=30&asOfDate=2026-06-15`, { headers: { cookie } });
+      const paddingChartHtml = await paddingChartResponse.text();
+      assert(paddingChartResponse.status === 200 && paddingChartHtml.includes('class="chart-zero-line"'), "Forecast chart should show the zero line when final padding brings zero into view.");
     } finally {
       await server.close();
     }

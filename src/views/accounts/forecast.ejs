@@ -25,7 +25,8 @@
   const chartX = (index) => chartPoints.length === 1 ? chartPlotLeft + chartInnerWidth / 2 : chartPlotLeft + (index / (chartPoints.length - 1)) * chartInnerWidth;
   const chartY = (balance) => chartPlotTop + ((chartScaleMax - balance) / chartScaleRange) * chartInnerHeight;
   const chartPolyline = chartPoints.map((point, index) => `${chartX(index).toFixed(2)},${chartY(point.balance).toFixed(2)}`).join(" ");
-  const chartZeroY = chartMin <= 0 && chartMax >= 0 ? chartY(0) : null;
+  const showZeroLine = chartScaleMin <= 0 && chartScaleMax >= 0;
+  const chartZeroY = showZeroLine ? chartY(0) : null;
   const chartMidIndex = chartPoints.length > 4 ? Math.floor((chartPoints.length - 1) / 2) : null;
   const chartDataJson = JSON.stringify(chartPoints).replace(/</g, "\\u003c");
 %>
