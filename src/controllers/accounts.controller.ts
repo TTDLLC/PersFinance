@@ -34,6 +34,7 @@ const accountGroupKey = (type: string): (typeof accountGroupOrder)[number] =>
 const payoffRuleBody = (body: Record<string, unknown>) => ({
   active: body.payoffRuleActive,
   sourceAccountId: body.payoffRuleSourceAccountId,
+  unusedPaymentTransferAccountId: body.payoffRuleUnusedPaymentTransferAccountId,
   monthlyPaymentDay: body.payoffRuleMonthlyPaymentDay,
   maximumPayment: body.payoffRuleMaximumPayment,
   startDate: body.payoffRuleStartDate,
@@ -70,7 +71,7 @@ export const newAccount = (_req: Request, res: Response) => {
     account: { startingInformationDate: today() },
     accountTypes,
     startingInformationState: { editable: true, warning: false, transactionCount: 0, statementCount: 0 },
-    payoffRuleState: { eligible: false, rule: null, sourceAccounts: [] }
+    payoffRuleState: { eligible: false, rule: null, sourceAccounts: [], unusedPaymentTransferAccounts: [] }
   });
 };
 
@@ -84,7 +85,7 @@ export const createAccount = async (req: Request, res: Response) => {
       account: req.body,
       accountTypes,
       startingInformationState: { editable: true, warning: false, transactionCount: 0, statementCount: 0 },
-      payoffRuleState: { eligible: false, rule: null, sourceAccounts: [] }
+      payoffRuleState: { eligible: false, rule: null, sourceAccounts: [], unusedPaymentTransferAccounts: [] }
     });
     return;
   }
@@ -160,6 +161,7 @@ export const updateAccount = async (req: Request, res: Response) => {
           id: null,
           targetAccountId: req.params.id,
           sourceAccountId: String(req.body.payoffRuleSourceAccountId ?? ""),
+          unusedPaymentTransferAccountId: String(req.body.payoffRuleUnusedPaymentTransferAccountId ?? ""),
           active: req.body.payoffRuleActive === "on",
           monthlyPaymentDay: req.body.payoffRuleMonthlyPaymentDay || 1,
           maximumPayment: req.body.payoffRuleMaximumPayment || "",

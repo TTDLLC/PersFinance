@@ -3,10 +3,12 @@ import { db } from "../db/index.js";
 import { accountForecastPayoffRules, accounts } from "../db/schema.js";
 
 export const payoffRuleTargetAccountTypes = new Set<typeof accounts.$inferSelect.type>(["credit_card", "loan"]);
+export const unusedPaymentTransferAccountTypes = new Set<typeof accounts.$inferSelect.type>(["checking", "savings", "cash", "other"]);
 
 export type AccountForecastPayoffRuleFormInput = {
   active: boolean;
   sourceAccountId: string | null;
+  unusedPaymentTransferAccountId: string | null;
   monthlyPaymentDay: number;
   maximumPayment: number | null;
   startDate: string | null;
@@ -19,6 +21,7 @@ export const defaultAccountForecastPayoffRuleForm = (targetAccountId?: string) =
   id: null,
   targetAccountId: targetAccountId ?? null,
   sourceAccountId: "",
+  unusedPaymentTransferAccountId: "",
   active: false,
   monthlyPaymentDay: 1,
   maximumPayment: "",
@@ -28,6 +31,9 @@ export const defaultAccountForecastPayoffRuleForm = (targetAccountId?: string) =
 
 export const isPayoffRuleEligibleTarget = (account: Pick<typeof accounts.$inferSelect, "type" | "active">) =>
   account.active && payoffRuleTargetAccountTypes.has(account.type);
+
+export const isUnusedPaymentTransferAccount = (account: Pick<typeof accounts.$inferSelect, "type" | "active">) =>
+  account.active && unusedPaymentTransferAccountTypes.has(account.type);
 
 export const getAccountForecastPayoffRule = async (targetAccountId: string) => {
   const [rule] = await db
@@ -58,6 +64,30 @@ export const listPayoffRuleSourceAccountOptions = async (targetAccountId: string
     )
     .orderBy(asc(accounts.name));
 
+export const listUnusedPaymentTransferAccountOptions = async (currentDestinationAccountId?: string | null) =>
+  db
+    .select({
+      id: accounts.id,
+      name: accounts.name,
+      type: accounts.type,
+      active: accounts.active
+    })
+    .from(accounts)
+    .where(
+      and(
+        currentDestinationAccountId
+          ? or(eq(accounts.active, true), eq(accounts.id, currentDestinationAccountId))
+          : eq(accounts.active, true),
+        or(
+          eq(accounts.type, "checking"),
+          eq(accounts.type, "savings"),
+          eq(accounts.type, "cash"),
+          eq(accounts.type, "other")
+        )
+      )
+    )
+    .orderBy(asc(accounts.name));
+
 export const buildPayoffRuleFormState = async (
   account: Pick<typeof accounts.$inferSelect, "id" | "type" | "active">
 ) => {
@@ -66,6 +96,7 @@ export const buildPayoffRuleFormState = async (
     ? {
         ...rule,
         sourceAccountId: rule.sourceAccountId,
+        unusedPaymentTransferAccountId: rule.unusedPaymentTransferAccountId ?? "",
         maximumPayment: rule.maximumPayment,
         endDate: rule.endDate ?? ""
       }
@@ -74,7 +105,8 @@ export const buildPayoffRuleFormState = async (
   return {
     eligible: isPayoffRuleEligibleTarget(account),
     rule: formRule,
-    sourceAccounts: await listPayoffRuleSourceAccountOptions(account.id, rule?.sourceAccountId ?? null)
+    sourceAccounts: await listPayoffRuleSourceAccountOptions(account.id, rule?.sourceAccountId ?? null),
+    unusedPaymentTransferAccounts: await listUnusedPaymentTransferAccountOptions(rule?.unusedPaymentTransferAccountId ?? null)
   };
 };
 
@@ -98,6 +130,7 @@ export const saveAccountForecastPayoffRule = async (
   const values = {
     targetAccountId,
     sourceAccountId: input.sourceAccountId ?? existing?.sourceAccountId ?? "",
+    unusedPaymentTransferAccountId: input.unusedPaymentTransferAccountId,
     active: input.active,
     monthlyPaymentDay: input.monthlyPaymentDay,
     maximumPayment: input.maximumPayment !== null ? toMoney(input.maximumPayment) : fallbackMaximumPayment,
@@ -112,15 +145,46 @@ export const saveAccountForecastPayoffRule = async (
   if (values.sourceAccountId === targetAccountId) {
     throw new Error("Paid from account cannot be the same as the payoff account.");
   }
+  if (values.unusedPaymentTransferAccountId === values.sourceAccountId) {
+    throw new Error("Unused Payment Transfer must be different from the paid from account.");
+  }
 
   if (values.active) {
-    const [source] = await db
-      .select({ id: accounts.id, active: accounts.active })
-      .from(accounts)
-      .where(eq(accounts.id, values.sourceAccountId))
-      .limit(1);
+    const [source, unusedDestination] = await Promise.all([
+      db
+        .select({ id: accounts.id, active: accounts.active })
+        .from(accounts)
+        .where(eq(accounts.id, values.sourceAccountId))
+        .limit(1)
+        .then((rows) => rows[0]),
+      values.unusedPaymentTransferAccountId
+        ? db
+            .select({ id: accounts.id, type: accounts.type, active: accounts.active })
+            .from(accounts)
+            .where(eq(accounts.id, values.unusedPaymentTransferAccountId))
+            .limit(1)
+            .then((rows) => rows[0])
+        : Promise.resolve(null)
+    ]);
     if (!source || !source.active) {
       throw new Error("Paid from account must be an active account.");
+    }
+    if (unusedDestination && !isUnusedPaymentTransferAccount(unusedDestination)) {
+      throw new Error("Unused Payment Transfer must be an active asset account.");
+    }
+    if (values.unusedPaymentTransferAccountId && !unusedDestination) {
+      throw new Error("Unused Payment Transfer must be an active asset account.");
+    }
+  }
+
+  if (!values.active && values.unusedPaymentTransferAccountId) {
+    const [unusedDestination] = await db
+      .select({ id: accounts.id, type: accounts.type, active: accounts.active })
+      .from(accounts)
+      .where(eq(accounts.id, values.unusedPaymentTransferAccountId))
+      .limit(1);
+    if (unusedDestination && !unusedPaymentTransferAccountTypes.has(unusedDestination.type)) {
+      throw new Error("Unused Payment Transfer must be an asset account.");
     }
   }
 

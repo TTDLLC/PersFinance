@@ -24,7 +24,13 @@ export const normalizeProjectionWindowDays = (windowDays: number | undefined) =>
   return Math.min(normalized, maxProjectionWindowDays);
 };
 
-export type ProjectionItemSource = "future_commitment" | "transfer" | "future_transaction" | "scenario_commitment" | "calculated_payoff";
+export type ProjectionItemSource =
+  | "future_commitment"
+  | "transfer"
+  | "future_transaction"
+  | "scenario_commitment"
+  | "calculated_payoff"
+  | "calculated_payoff_unused_transfer";
 
 export type ProjectionItem = {
   id: string;
@@ -47,6 +53,8 @@ export type ProjectionItem = {
   maximumPayment: string | null;
   sourceBalanceAfterPayment: string | null;
   targetBalanceAfterPayment: string | null;
+  unusedPaymentTransferAccountId: string | null;
+  unusedPaymentAmount: string | null;
 };
 
 export type AccountProjection = {
@@ -81,6 +89,7 @@ type RawProjectionItem = Omit<ProjectionItem, "amount" | "runningBalance"> & {
   maximumPaymentCents?: number;
   sourceBalanceAfterPaymentCents?: number;
   targetBalanceAfterPaymentCents?: number;
+  unusedPaymentAmountCents?: number;
 };
 
 const sourceOrder: Record<ProjectionItemSource, number> = {
@@ -88,7 +97,8 @@ const sourceOrder: Record<ProjectionItemSource, number> = {
   transfer: 2,
   future_transaction: 3,
   scenario_commitment: 4,
-  calculated_payoff: 5
+  calculated_payoff: 5,
+  calculated_payoff_unused_transfer: 6
 };
 
 const assetAccountTypes = new Set<typeof accounts.$inferSelect.type>(["checking", "savings", "cash"]);
@@ -97,6 +107,7 @@ const transferFromAccounts = aliasedTable(accounts, "projection_transfer_from_ac
 const transferToAccounts = aliasedTable(accounts, "projection_transfer_to_accounts");
 const payoffSourceAccounts = aliasedTable(accounts, "projection_payoff_source_accounts");
 const payoffTargetAccounts = aliasedTable(accounts, "projection_payoff_target_accounts");
+const payoffUnusedTransferAccounts = aliasedTable(accounts, "projection_payoff_unused_transfer_accounts");
 
 const toNumber = (value: string | number | null | undefined) => Number(value ?? 0);
 const toCents = (value: string | number | null | undefined) => Math.round(toNumber(value) * 100);
@@ -222,7 +233,9 @@ const getFutureTransactionItems = async (accountId: string, asOfDate: string, wi
     targetBalanceBeforePayment: null,
     maximumPayment: null,
     sourceBalanceAfterPayment: null,
-    targetBalanceAfterPayment: null
+    targetBalanceAfterPayment: null,
+    unusedPaymentTransferAccountId: null,
+    unusedPaymentAmount: null
   }));
 };
 
@@ -294,7 +307,9 @@ const getFutureCommitmentItems = async (accountId: string, asOfDate: string, win
         targetBalanceBeforePayment: null,
         maximumPayment: null,
         sourceBalanceAfterPayment: null,
-        targetBalanceAfterPayment: null
+        targetBalanceAfterPayment: null,
+        unusedPaymentTransferAccountId: null,
+        unusedPaymentAmount: null
       });
 
       const nextDueDate = advanceDueDate(occurrenceDate, row.frequency);
@@ -378,7 +393,9 @@ const getScenarioCommitmentItems = async (accountId: string, asOfDate: string, w
         targetBalanceBeforePayment: null,
         maximumPayment: null,
         sourceBalanceAfterPayment: null,
-        targetBalanceAfterPayment: null
+        targetBalanceAfterPayment: null,
+        unusedPaymentTransferAccountId: null,
+        unusedPaymentAmount: null
       });
 
       const nextDueDate = advanceDueDate(occurrenceDate, row.frequency);
@@ -398,6 +415,8 @@ type ProjectionPayoffRule = {
   targetAccountName: string;
   sourceAccountId: string;
   sourceAccountName: string;
+  unusedPaymentTransferAccountId: string | null;
+  unusedPaymentTransferAccountName: string | null;
   monthlyPaymentDay: number;
   maximumPayment: string;
   startDate: string;
@@ -412,6 +431,8 @@ const getApplicablePayoffRules = async (accountId: string, asOfDate: string, win
       targetAccountName: payoffTargetAccounts.name,
       sourceAccountId: accountForecastPayoffRules.sourceAccountId,
       sourceAccountName: payoffSourceAccounts.name,
+      unusedPaymentTransferAccountId: accountForecastPayoffRules.unusedPaymentTransferAccountId,
+      unusedPaymentTransferAccountName: payoffUnusedTransferAccounts.name,
       monthlyPaymentDay: accountForecastPayoffRules.monthlyPaymentDay,
       maximumPayment: accountForecastPayoffRules.maximumPayment,
       startDate: accountForecastPayoffRules.startDate,
@@ -420,12 +441,18 @@ const getApplicablePayoffRules = async (accountId: string, asOfDate: string, win
     .from(accountForecastPayoffRules)
     .innerJoin(payoffTargetAccounts, eq(accountForecastPayoffRules.targetAccountId, payoffTargetAccounts.id))
     .innerJoin(payoffSourceAccounts, eq(accountForecastPayoffRules.sourceAccountId, payoffSourceAccounts.id))
+    .leftJoin(payoffUnusedTransferAccounts, eq(accountForecastPayoffRules.unusedPaymentTransferAccountId, payoffUnusedTransferAccounts.id))
     .where(
       and(
         eq(accountForecastPayoffRules.active, true),
         eq(payoffTargetAccounts.active, true),
         eq(payoffSourceAccounts.active, true),
-        or(eq(accountForecastPayoffRules.targetAccountId, accountId), eq(accountForecastPayoffRules.sourceAccountId, accountId)),
+        or(isNull(accountForecastPayoffRules.unusedPaymentTransferAccountId), eq(payoffUnusedTransferAccounts.active, true)),
+        or(
+          eq(accountForecastPayoffRules.targetAccountId, accountId),
+          eq(accountForecastPayoffRules.sourceAccountId, accountId),
+          eq(accountForecastPayoffRules.unusedPaymentTransferAccountId, accountId)
+        ),
         lte(accountForecastPayoffRules.startDate, windowEndDate),
         or(isNull(accountForecastPayoffRules.endDate), gt(accountForecastPayoffRules.endDate, asOfDate))
       )
@@ -511,7 +538,11 @@ export const getAccountProjection = async (accountId: string, input: ProjectionI
   const payoffRules = await getApplicablePayoffRules(account.id, asOfDate, windowEndDate);
   const projectionAccounts = await getProjectionAccounts([
     account.id,
-    ...payoffRules.flatMap((rule) => [rule.sourceAccountId, rule.targetAccountId])
+    ...payoffRules.flatMap((rule) => [
+      rule.sourceAccountId,
+      rule.targetAccountId,
+      rule.unusedPaymentTransferAccountId
+    ].filter((id): id is string => Boolean(id)))
   ]);
   const projectionAccountIds = projectionAccounts.map((item) => item.id);
   const accountMap = new Map(projectionAccounts.map((item) => [item.id, item]));
@@ -571,7 +602,9 @@ export const getAccountProjection = async (accountId: string, input: ProjectionI
       targetBalanceBeforePayment: item.targetBalanceBeforePaymentCents === undefined ? null : toMoney(item.targetBalanceBeforePaymentCents),
       maximumPayment: item.maximumPaymentCents === undefined ? null : toMoney(item.maximumPaymentCents),
       sourceBalanceAfterPayment: item.sourceBalanceAfterPaymentCents === undefined ? null : toMoney(item.sourceBalanceAfterPaymentCents),
-      targetBalanceAfterPayment: item.targetBalanceAfterPaymentCents === undefined ? null : toMoney(item.targetBalanceAfterPaymentCents)
+      targetBalanceAfterPayment: item.targetBalanceAfterPaymentCents === undefined ? null : toMoney(item.targetBalanceAfterPaymentCents),
+      unusedPaymentTransferAccountId: item.unusedPaymentTransferAccountId,
+      unusedPaymentAmount: item.unusedPaymentAmountCents === undefined ? null : toMoney(item.unusedPaymentAmountCents)
     });
   };
 
@@ -615,6 +648,8 @@ export const getAccountProjection = async (accountId: string, input: ProjectionI
         maximumPayment: null,
         sourceBalanceAfterPayment: null,
         targetBalanceAfterPayment: null,
+        unusedPaymentTransferAccountId: null,
+        unusedPaymentAmount: null,
         targetBalanceBeforePaymentCents,
         maximumPaymentCents,
         sourceBalanceAfterPaymentCents,
@@ -630,6 +665,50 @@ export const getAccountProjection = async (accountId: string, input: ProjectionI
 
       if (account.id === sourceItem.accountId) pushSelectedItem(sourceItem);
       if (account.id === targetItem.accountId) pushSelectedItem(targetItem);
+
+      const unusedPaymentCents = maximumPaymentCents - paymentCents;
+      if (unusedPaymentCents > 0 && rule.unusedPaymentTransferAccountId && rule.unusedPaymentTransferAccountName) {
+        const sourceAfterUnusedTransferCents = (runningBalances.get(rule.sourceAccountId) ?? 0) - unusedPaymentCents;
+        const destinationAfterUnusedTransferCents = (runningBalances.get(rule.unusedPaymentTransferAccountId) ?? 0) + unusedPaymentCents;
+        runningBalances.set(rule.sourceAccountId, sourceAfterUnusedTransferCents);
+        runningBalances.set(rule.unusedPaymentTransferAccountId, destinationAfterUnusedTransferCents);
+
+        const unusedSourceItem: RawProjectionItem = {
+          id: `${rule.id}:${date}:unused-source`,
+          accountId: rule.sourceAccountId,
+          source: "calculated_payoff_unused_transfer",
+          date,
+          amountCents: -unusedPaymentCents,
+          name: `Calculated Forecast Payoff Unused Payment Transfer: ${rule.unusedPaymentTransferAccountName}`,
+          payeeName: null,
+          categoryName: null,
+          status: null,
+          transactionId: null,
+          transferId: null,
+          commitmentId: null,
+          scenarioId: null,
+          payoffRuleId: rule.id,
+          sourceAccountId: rule.sourceAccountId,
+          targetAccountId: rule.targetAccountId,
+          targetBalanceBeforePayment: null,
+          maximumPayment: null,
+          sourceBalanceAfterPayment: null,
+          targetBalanceAfterPayment: null,
+          unusedPaymentTransferAccountId: rule.unusedPaymentTransferAccountId,
+          unusedPaymentAmount: null,
+          unusedPaymentAmountCents: unusedPaymentCents
+        };
+        const unusedDestinationItem: RawProjectionItem = {
+          ...unusedSourceItem,
+          id: `${rule.id}:${date}:unused-destination`,
+          accountId: rule.unusedPaymentTransferAccountId,
+          amountCents: unusedPaymentCents,
+          name: `Calculated Forecast Payoff Unused Payment Transfer: ${rule.targetAccountName} → ${rule.unusedPaymentTransferAccountName}`
+        };
+
+        if (account.id === unusedSourceItem.accountId) pushSelectedItem(unusedSourceItem);
+        if (account.id === unusedDestinationItem.accountId) pushSelectedItem(unusedDestinationItem);
+      }
     }
   }
 

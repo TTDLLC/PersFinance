@@ -94,6 +94,7 @@ export const accountForecastPayoffRules = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     targetAccountId: uuid("target_account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
     sourceAccountId: uuid("source_account_id").notNull().references(() => accounts.id, { onDelete: "restrict" }),
+    unusedPaymentTransferAccountId: uuid("unused_payment_transfer_account_id").references(() => accounts.id, { onDelete: "set null" }),
     active: boolean("active").notNull().default(true),
     monthlyPaymentDay: integer("monthly_payment_day").notNull(),
     maximumPayment: numeric("maximum_payment", { precision: 12, scale: 2 }).notNull(),
@@ -104,6 +105,7 @@ export const accountForecastPayoffRules = pgTable(
   (table) => ({
     targetIdx: index("account_forecast_payoff_rules_target_idx").on(table.targetAccountId),
     sourceIdx: index("account_forecast_payoff_rules_source_idx").on(table.sourceAccountId),
+    unusedPaymentTransferIdx: index("account_forecast_payoff_rules_unused_transfer_idx").on(table.unusedPaymentTransferAccountId),
     activeTargetUnique: uniqueIndex("account_forecast_payoff_rules_active_target_unique")
       .on(table.targetAccountId)
       .where(sql`${table.active} = true`),

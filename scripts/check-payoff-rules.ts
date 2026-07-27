@@ -80,11 +80,14 @@ const main = async () => {
     const creditCard = await createAccount(`${accountPrefix} Credit Card`, "credit_card", "-25.00");
     const inactiveCard = await createAccount(`${accountPrefix} Inactive Card`, "credit_card", "900.00");
     const archivedSource = await createAccount(`${accountPrefix} Archived Source`, "checking", "500.00");
+    const emergencyFund = await createAccount(`${accountPrefix} Emergency Fund`, "savings", "100.00");
+    const otherAsset = await createAccount(`${accountPrefix} Other Asset`, "other", "25.00");
     await db.update(accounts).set({ active: false }).where(eq(accounts.id, archivedSource.id));
 
     await saveAccountForecastPayoffRule(fullCard.data.id, {
       active: true,
       sourceAccountId: source.data.id,
+      unusedPaymentTransferAccountId: null,
       monthlyPaymentDay: 20,
       maximumPayment: 1500,
       startDate: "2026-01-01",
@@ -179,6 +182,92 @@ const main = async () => {
     const unchangedAccount = await createAccount(`${accountPrefix} No Rule Checking`, "checking", "75.00");
     const unchangedProjection = await getAccountProjection(unchangedAccount.data.id, { asOfDate: "2026-06-15", windowDays: 30 });
     assert(unchangedProjection?.projectedEndingBalance === "75.00" && unchangedProjection.items.length === 0, "Existing forecasts without rules should remain unchanged.");
+
+    const noRedirectCard = await createAccount(`${accountPrefix} No Redirect Card`, "credit_card", "900.00");
+    const redirectCard = await createAccount(`${accountPrefix} Redirect Card`, "credit_card", "900.00");
+    await createRule(noRedirectCard.data.id, source.data.id, { maximumPayment: "1500.00" });
+    await createRule(redirectCard.data.id, source.data.id, {
+      maximumPayment: "1500.00",
+      unusedPaymentTransferAccountId: emergencyFund.data.id
+    });
+    const beforeRedirectTransactionCount = await db.select({ id: transactions.id }).from(transactions);
+    const noRedirectProjection = await getAccountProjection(noRedirectCard.data.id, { asOfDate: "2026-06-15", windowDays: 30 });
+    const redirectProjection = await getAccountProjection(redirectCard.data.id, { asOfDate: "2026-06-15", windowDays: 30 });
+    const noRedirectPayoff = noRedirectProjection?.items.find((item) => item.source === "calculated_payoff");
+    const redirectPayoff = redirectProjection?.items.find((item) => item.source === "calculated_payoff");
+    assert(noRedirectPayoff?.date === redirectPayoff?.date, "Unused transfer should not change the payoff date.");
+    assert(noRedirectPayoff?.amount === redirectPayoff?.amount, "Unused transfer should not change the calculated auto-payoff amount.");
+    assert(noRedirectProjection?.projectedEndingBalance === redirectProjection?.projectedEndingBalance, "Unused transfer should not change principal reduction on the payoff account.");
+    assert(!noRedirectProjection?.items.some((item) => item.source === "calculated_payoff_unused_transfer"), "Unconfigured rules should not generate unused-payment transfer rows.");
+    assert(!redirectProjection?.items.some((item) => item.source === "calculated_payoff_unused_transfer"), "Payoff target projection should not show the separate destination-side unused transfer row.");
+
+    const emergencyProjection = await getAccountProjection(emergencyFund.data.id, { asOfDate: "2026-06-15", windowDays: 30 });
+    assert(emergencyProjection?.items.some((item) => item.source === "calculated_payoff_unused_transfer" && item.amount === "600.00"), "Unused transfer destination account should receive the unused payment amount.");
+    assert(emergencyProjection?.projectedEndingBalance === "700.00", "Destination asset balance should increase by the unused payment amount.");
+    const redirectSourceProjection = await getAccountProjection(source.data.id, { asOfDate: "2026-06-15", windowDays: 30 });
+    assert(redirectSourceProjection?.items.some((item) => item.source === "calculated_payoff_unused_transfer" && item.amount === "-600.00"), "Source account should decrease by the unused payment transfer amount.");
+    const redirectSourceItemTotal = redirectSourceProjection?.items.reduce((total, item) => total + Number(item.amount), 0) ?? 0;
+    assert((1000 + redirectSourceItemTotal).toFixed(2) === redirectSourceProjection?.projectedEndingBalance, "Source ending balance should remain internally consistent after unused transfers.");
+    assert(Number(redirectSourceProjection?.items.find((item) => item.source === "calculated_payoff_unused_transfer" && item.amount === "-600.00")?.amount ?? 0) + 600 === 0, "Unused transfer source and destination sides should net to zero.");
+
+    const sharedDestinationCard = await createAccount(`${accountPrefix} Shared Destination Card`, "credit_card", "300.00");
+    await createRule(sharedDestinationCard.data.id, source.data.id, {
+      maximumPayment: "500.00",
+      unusedPaymentTransferAccountId: emergencyFund.data.id
+    });
+    const sharedEmergencyProjection = await getAccountProjection(emergencyFund.data.id, { asOfDate: "2026-06-15", windowDays: 30 });
+    const sharedUnusedTotal = sharedEmergencyProjection?.items
+      .filter((item) => item.source === "calculated_payoff_unused_transfer")
+      .reduce((total, item) => total + Number(item.amount), 0);
+    assert(sharedUnusedTotal === 800, "Multiple payoff accounts may redirect unused payment amounts to the same destination account.");
+
+    const otherAssetCard = await createAccount(`${accountPrefix} Other Asset Redirect Card`, "credit_card", "100.00");
+    await saveAccountForecastPayoffRule(otherAssetCard.data.id, {
+      active: true,
+      sourceAccountId: source.data.id,
+      unusedPaymentTransferAccountId: otherAsset.data.id,
+      monthlyPaymentDay: 20,
+      maximumPayment: 250,
+      startDate: "2026-01-01",
+      endDate: null
+    });
+    const otherAssetProjection = await getAccountProjection(otherAsset.data.id, { asOfDate: "2026-06-15", windowDays: 30 });
+    assert(otherAssetProjection?.items.some((item) => item.source === "calculated_payoff_unused_transfer" && item.amount === "150.00"), "Other asset-type accounts should be valid unused-payment destinations.");
+
+    let rejectedLiabilityDestination = false;
+    try {
+      await saveAccountForecastPayoffRule(await createAccount(`${accountPrefix} Bad Destination Card`, "credit_card", "100.00").then((item) => item.data.id), {
+        active: true,
+        sourceAccountId: source.data.id,
+        unusedPaymentTransferAccountId: partialCard.data.id,
+        monthlyPaymentDay: 20,
+        maximumPayment: 250,
+        startDate: "2026-01-01",
+        endDate: null
+      });
+    } catch (_error) {
+      rejectedLiabilityDestination = true;
+    }
+    assert(rejectedLiabilityDestination, "Credit cards and loans should be rejected as unused-payment transfer destinations.");
+
+    let rejectedSourceAsDestination = false;
+    try {
+      await saveAccountForecastPayoffRule(await createAccount(`${accountPrefix} Source Destination Card`, "credit_card", "100.00").then((item) => item.data.id), {
+        active: true,
+        sourceAccountId: source.data.id,
+        unusedPaymentTransferAccountId: source.data.id,
+        monthlyPaymentDay: 20,
+        maximumPayment: 250,
+        startDate: "2026-01-01",
+        endDate: null
+      });
+    } catch (_error) {
+      rejectedSourceAsDestination = true;
+    }
+    assert(rejectedSourceAsDestination, "Unused Payment Transfer should be different from the paid from account.");
+
+    const afterRedirectTransactionCount = await db.select({ id: transactions.id }).from(transactions);
+    assert(beforeRedirectTransactionCount.length === afterRedirectTransactionCount.length, "Unused payment transfers should not create transactions.");
   } finally {
     await cleanup();
     await pool.end();

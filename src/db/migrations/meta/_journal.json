@@ -78,6 +78,13 @@
       "when": 1785081600000,
       "tag": "0010_account_forecast_payoff_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1785085200000,
+      "tag": "0011_payoff_rule_unused_transfer",
+      "breakpoints": true
     }
   ]
 }

@@ -111,6 +111,7 @@ export const accountForecastPayoffRuleSchema = z
   .object({
     active: checkboxBoolean,
     sourceAccountId: optionalUuid,
+    unusedPaymentTransferAccountId: optionalUuid,
     monthlyPaymentDay: z.coerce
       .number({ invalid_type_error: "Monthly payment day must be a valid number." })
       .int("Monthly payment day must be a whole number.")

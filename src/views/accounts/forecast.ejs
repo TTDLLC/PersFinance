@@ -169,6 +169,10 @@
                 source after: <%= projectionMoney(item.sourceBalanceAfterPayment) %>;
                 target after: <%= projectionMoney(item.targetBalanceAfterPayment) %>.
               </div>
+            <% } else if (item.source === "calculated_payoff_unused_transfer") { %>
+              <div class="muted reference-description">
+                Unused portion of maximum payment: <%= projectionMoney(item.unusedPaymentAmount) %>.
+              </div>
             <% } %>
           </td>
           <td><%= item.payeeName || "" %></td>

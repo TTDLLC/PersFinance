@@ -45,6 +45,15 @@
         <% }) %>
       </select>
     </label>
+    <label>Unused Payment Transfer
+      <select name="payoffRuleUnusedPaymentTransferAccountId">
+        <option value="">None</option>
+        <% (payoffRuleState.unusedPaymentTransferAccounts || []).forEach((destinationAccount) => { %>
+          <option value="<%= destinationAccount.id %>" <%= payoffRule.unusedPaymentTransferAccountId === destinationAccount.id ? "selected" : "" %> <%= destinationAccount.active ? "" : "disabled" %>><%= destinationAccount.name %><%= destinationAccount.active ? "" : " (Archived)" %></option>
+        <% }) %>
+      </select>
+      <span class="field-help">When the calculated Auto-Payoff payment is less than the configured maximum payment, forecast the unused portion as a transfer into the selected asset account.</span>
+    </label>
     <label>Monthly payment day<input type="number" min="1" max="31" name="payoffRuleMonthlyPaymentDay" value="<%= payoffRule.monthlyPaymentDay || 1 %>"></label>
     <label>Maximum payment<input type="number" step="0.01" min="0.01" name="payoffRuleMaximumPayment" value="<%= payoffRule.maximumPayment || "" %>"></label>
     <label>Start date<input type="date" name="payoffRuleStartDate" value="<%= payoffRule.startDate || "" %>"></label>
