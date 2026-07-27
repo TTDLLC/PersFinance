@@ -18,6 +18,8 @@
   </div>
 </section>
 
+<%- include("partials/payoff-reminder", { payoffReminder }) %>
+
 <section class="table-panel register-panel">
   <% const dateParts = (dateValue) => { const [year, month, day] = String(dateValue).split("-").map(Number); const date = new Date(Date.UTC(year, month - 1, day)); return { month: date.toLocaleString("en-US", { month: "short", timeZone: "UTC" }).toUpperCase(), day: String(day).padStart(2, "0") }; }; %>
   <% const sortParams = new URLSearchParams(); register.selectedStatuses.forEach((status) => sortParams.append("status", status)); if (register.selectedTagId) sortParams.set("tagId", register.selectedTagId); sortParams.set("sort", register.nextSortDirection); %>

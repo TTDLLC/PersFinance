@@ -118,13 +118,22 @@ export const buildPayoffReminderState = async (targetAccountId: string, today = 
   const rule = await getActivePayoffRuleWithAccounts(targetAccountId);
   if (!rule) return null;
   const nextDueDate = effectiveNextDueDate(rule);
+  const status = nextDueDate <= today ? "due" : "upcoming";
+  const paymentUrl = `/accounts/${rule.targetAccountId}/register/transfers/new?payoffRuleId=${rule.id}`;
+  const skipUrl = `/accounts/${rule.targetAccountId}/payoff-rule/skip`;
   return {
     ruleId: rule.id,
     targetAccountId: rule.targetAccountId,
     sourceAccountId: rule.sourceAccountId,
     nextDueDate,
     formattedNextDueDate: formatLongDate(nextDueDate),
-    status: nextDueDate <= today ? "due" : "upcoming"
+    status,
+    headline: status === "due" ? "Auto-Pay is due." : "Auto-Pay is active.",
+    dateLabel: status === "due" ? "Scheduled payment:" : "Next scheduled payment:",
+    primaryActionLabel: status === "due" ? "Pay" : "Enter Payment",
+    paymentUrl,
+    skipUrl,
+    dismissible: status === "upcoming"
   };
 };
 

@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { accounts, categories, payees, transactions } from "../db/schema.js";
 import { Accounts } from "../services/accounts.service.js";
+import { buildPayoffReminderState } from "../services/accountForecastPayoffRules.service.js";
 import type { RegisterStatus } from "../services/account.service.js";
 import {
   editableRegisterStatuses,
@@ -84,6 +85,7 @@ export const showAccountRegister = async (req: Request, res: Response) => {
     title: `${register.account.name} Register`,
     view: "accounts/register",
     register,
+    payoffReminder: await buildPayoffReminderState(register.account.id),
     tagOptions,
     selectedTag: tagOptions.find((tag) => tag.id === register.selectedTagId) ?? null
   });

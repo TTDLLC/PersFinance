@@ -1,0 +1,24 @@
+<% if (payoffReminder) { %>
+  <section class="payoff-reminder payoff-reminder-<%= payoffReminder.status %>" data-payoff-reminder>
+    <p><strong><%= payoffReminder.headline %></strong></p>
+    <p><%= payoffReminder.dateLabel %><br><%= payoffReminder.formattedNextDueDate %></p>
+    <div class="form-actions">
+      <a class="button" href="<%= payoffReminder.paymentUrl %>"><%= payoffReminder.primaryActionLabel %></a>
+      <% if (payoffReminder.status === "due") { %>
+        <form method="post" action="<%= payoffReminder.skipUrl %>">
+          <input type="hidden" name="payoffRuleId" value="<%= payoffReminder.ruleId %>">
+          <button type="submit" class="danger">Skip</button>
+        </form>
+      <% } else if (payoffReminder.dismissible) { %>
+        <button type="button" class="secondary-button" data-dismiss-payoff-reminder>Dismiss</button>
+      <% } %>
+    </div>
+  </section>
+  <% if (payoffReminder.dismissible) { %>
+    <script>
+      document.querySelector("[data-dismiss-payoff-reminder]")?.addEventListener("click", () => {
+        document.querySelector("[data-payoff-reminder]")?.remove();
+      });
+    </script>
+  <% } %>
+<% } %>
