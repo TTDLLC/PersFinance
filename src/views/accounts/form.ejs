@@ -1,4 +1,26 @@
 <section class="page-header"><h1><%= account.id ? "Edit Account" : "New Account" %></h1></section>
+<% if (account.id && payoffReminder) { %>
+  <section class="payoff-reminder payoff-reminder-<%= payoffReminder.status %>" data-payoff-reminder>
+    <% if (payoffReminder.status === "due") { %>
+      <p><strong>Auto-Pay is due.</strong></p>
+      <p>Scheduled payment:<br><%= payoffReminder.formattedNextDueDate %></p>
+      <div class="form-actions">
+        <a class="button" href="/accounts/<%= account.id %>/register/transfers/new?payoffRuleId=<%= payoffReminder.ruleId %>">Pay</a>
+        <form method="post" action="/accounts/<%= account.id %>/payoff-rule/skip">
+          <input type="hidden" name="payoffRuleId" value="<%= payoffReminder.ruleId %>">
+          <button type="submit" class="danger">Skip</button>
+        </form>
+      </div>
+    <% } else { %>
+      <p><strong>Auto-Pay is active.</strong></p>
+      <p>Next scheduled payment:<br><%= payoffReminder.formattedNextDueDate %></p>
+      <div class="form-actions">
+        <a class="button" href="/accounts/<%= account.id %>/register/transfers/new?payoffRuleId=<%= payoffReminder.ruleId %>">Enter Payment</a>
+        <button type="button" class="secondary-button" data-dismiss-payoff-reminder>Dismiss</button>
+      </div>
+    <% } %>
+  </section>
+<% } %>
 <form method="post" action="<%= account.id ? `/accounts/${account.id}` : "/accounts" %>" class="form grid-form">
   <label>Name<input name="name" value="<%= account.name || "" %>" required></label>
   <label>Type<select name="type"><% accountTypes.forEach((type) => { %><option value="<%= type %>" <%= account.type === type ? "selected" : "" %>><%= label(type) %></option><% }) %></select></label>
@@ -63,3 +85,8 @@
   <div class="form-actions full"><button type="submit">Save</button><a class="button secondary-button" href="/accounts">Cancel</a></div>
 </form>
 <% if (account.id && account.active) { %><form method="post" action="/accounts/<%= account.id %>/archive"><button class="danger" type="submit">Archive Account</button></form><% } %>
+<script>
+  document.querySelector("[data-dismiss-payoff-reminder]")?.addEventListener("click", () => {
+    document.querySelector("[data-payoff-reminder]")?.remove();
+  });
+</script>

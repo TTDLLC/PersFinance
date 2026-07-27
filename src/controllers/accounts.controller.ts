@@ -3,8 +3,10 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { accounts } from "../db/schema.js";
 import {
+  buildPayoffReminderState,
   buildPayoffRuleFormState,
-  saveAccountForecastPayoffRule
+  saveAccountForecastPayoffRule,
+  skipPayoffRuleOccurrence
 } from "../services/accountForecastPayoffRules.service.js";
 import { Accounts } from "../services/accounts.service.js";
 import { accountForecastPayoffRuleSchema, accountSchema, accountTypes, firstValidationMessage } from "../validation/forms.js";
@@ -71,7 +73,8 @@ export const newAccount = (_req: Request, res: Response) => {
     account: { startingInformationDate: today() },
     accountTypes,
     startingInformationState: { editable: true, warning: false, transactionCount: 0, statementCount: 0 },
-    payoffRuleState: { eligible: false, rule: null, sourceAccounts: [], unusedPaymentTransferAccounts: [] }
+    payoffRuleState: { eligible: false, rule: null, sourceAccounts: [], unusedPaymentTransferAccounts: [] },
+    payoffReminder: null
   });
 };
 
@@ -85,7 +88,8 @@ export const createAccount = async (req: Request, res: Response) => {
       account: req.body,
       accountTypes,
       startingInformationState: { editable: true, warning: false, transactionCount: 0, statementCount: 0 },
-      payoffRuleState: { eligible: false, rule: null, sourceAccounts: [], unusedPaymentTransferAccounts: [] }
+      payoffRuleState: { eligible: false, rule: null, sourceAccounts: [], unusedPaymentTransferAccounts: [] },
+      payoffReminder: null
     });
     return;
   }
@@ -120,7 +124,8 @@ export const editAccount = async (req: Request, res: Response) => {
     account: account.data,
     accountTypes,
     startingInformationState: await account.canEditStartingInformation(),
-    payoffRuleState: await buildPayoffRuleFormState(account.data)
+    payoffRuleState: await buildPayoffRuleFormState(account.data),
+    payoffReminder: await buildPayoffReminderState(account.data.id)
   });
 };
 
@@ -143,7 +148,8 @@ export const updateAccount = async (req: Request, res: Response) => {
       account: { ...req.body, id: req.params.id, active: true },
       accountTypes,
       startingInformationState,
-      payoffRuleState: await buildPayoffRuleFormState(account.data)
+      payoffRuleState: await buildPayoffRuleFormState(account.data),
+      payoffReminder: await buildPayoffReminderState(account.data.id)
     });
     return;
   }
@@ -168,7 +174,8 @@ export const updateAccount = async (req: Request, res: Response) => {
           startDate: req.body.payoffRuleStartDate || today(),
           endDate: req.body.payoffRuleEndDate || ""
         }
-      }
+      },
+      payoffReminder: await buildPayoffReminderState(account.data.id)
     });
     return;
   }
@@ -202,7 +209,8 @@ export const updateAccount = async (req: Request, res: Response) => {
       account: { ...req.body, id: req.params.id, active: true },
       accountTypes,
       startingInformationState,
-      payoffRuleState: await buildPayoffRuleFormState(account.data)
+      payoffRuleState: await buildPayoffRuleFormState(account.data),
+      payoffReminder: await buildPayoffReminderState(account.data.id)
     });
     return;
   }
@@ -214,4 +222,15 @@ export const archiveAccount = async (req: Request, res: Response) => {
   await db.update(accounts).set({ active: false, updatedAt: new Date() }).where(eq(accounts.id, req.params.id));
   req.flash("success", "Account archived.");
   res.redirect("/accounts");
+};
+
+export const skipPayoffRule = async (req: Request, res: Response) => {
+  try {
+    await skipPayoffRuleOccurrence(req.params.id, String(req.body.payoffRuleId ?? ""));
+    req.flash("success", "Auto-Pay skipped. Next scheduled payment advanced.");
+    res.redirect(`/accounts/${req.params.id}/forecast`);
+  } catch (error) {
+    req.flash("error", error instanceof Error ? error.message : "Could not skip Auto-Pay.");
+    res.redirect(`/accounts/${req.params.id}/edit`);
+  }
 };

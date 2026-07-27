@@ -420,6 +420,7 @@ type ProjectionPayoffRule = {
   monthlyPaymentDay: number;
   maximumPayment: string;
   startDate: string;
+  nextDueDate: string | null;
   endDate: string | null;
 };
 
@@ -436,6 +437,7 @@ const getApplicablePayoffRules = async (accountId: string, asOfDate: string, win
       monthlyPaymentDay: accountForecastPayoffRules.monthlyPaymentDay,
       maximumPayment: accountForecastPayoffRules.maximumPayment,
       startDate: accountForecastPayoffRules.startDate,
+      nextDueDate: accountForecastPayoffRules.nextDueDate,
       endDate: accountForecastPayoffRules.endDate
     })
     .from(accountForecastPayoffRules)
@@ -459,7 +461,7 @@ const getApplicablePayoffRules = async (accountId: string, asOfDate: string, win
     )
     .orderBy(asc(accountForecastPayoffRules.monthlyPaymentDay), asc(accountForecastPayoffRules.id));
 
-const getRuleOccurrenceDates = (rule: ProjectionPayoffRule, asOfDate: string, windowEndDate: string) => {
+const getLegacyRuleOccurrenceDates = (rule: ProjectionPayoffRule, asOfDate: string, windowEndDate: string) => {
   const dates: string[] = [];
   const start = new Date(`${asOfDate}T00:00:00.000Z`);
   const end = new Date(`${windowEndDate}T00:00:00.000Z`);
@@ -482,6 +484,34 @@ const getRuleOccurrenceDates = (rule: ProjectionPayoffRule, asOfDate: string, wi
       month = 1;
       year += 1;
     }
+  }
+
+  return dates;
+};
+
+const getRuleOccurrenceDates = (rule: ProjectionPayoffRule, asOfDate: string, windowEndDate: string) => {
+  if (!rule.nextDueDate) return getLegacyRuleOccurrenceDates(rule, asOfDate, windowEndDate);
+
+  const dates: string[] = [];
+  let occurrenceDate = rule.nextDueDate;
+  while (occurrenceDate < rule.startDate) {
+    const advancedDate = advanceDueDate(occurrenceDate, "monthly");
+    if (!advancedDate || advancedDate === occurrenceDate) return dates;
+    occurrenceDate = advancedDate;
+  }
+  if (rule.endDate && occurrenceDate > rule.endDate) return dates;
+
+  while (occurrenceDate <= windowEndDate) {
+    if (
+      occurrenceDate <= windowEndDate &&
+      (!rule.endDate || occurrenceDate <= rule.endDate)
+    ) {
+      dates.push(occurrenceDate);
+    }
+
+    const advancedDate = advanceDueDate(occurrenceDate, "monthly");
+    if (!advancedDate || advancedDate === occurrenceDate) break;
+    occurrenceDate = advancedDate;
   }
 
   return dates;

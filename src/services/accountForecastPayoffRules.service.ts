@@ -1,6 +1,9 @@
 import { and, asc, eq, ne, or } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { accountForecastPayoffRules, accounts } from "../db/schema.js";
+import { advanceDueDate, isoToday } from "./futureCommitments.service.js";
+import { getAccountProjection } from "./projections.service.js";
+import { createTransferRows, type TransferInput } from "./transfers.service.js";
 
 export const payoffRuleTargetAccountTypes = new Set<typeof accounts.$inferSelect.type>(["credit_card", "loan"]);
 export const unusedPaymentTransferAccountTypes = new Set<typeof accounts.$inferSelect.type>(["checking", "savings", "cash", "other"]);
@@ -22,6 +25,16 @@ const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, mon
 const scheduledDateForMonth = (year: number, month: number, day: number) => {
   const clampedDay = Math.min(day, daysInMonth(year, month));
   return `${year.toString().padStart(4, "0")}-${month.toString().padStart(2, "0")}-${clampedDay.toString().padStart(2, "0")}`;
+};
+
+const formatLongDate = (date: string) =>
+  new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00.000Z`));
+
+const nextMonthlyDueDate = (date: string) => advanceDueDate(date, "monthly") ?? date;
+
+type PayoffRuleWithAccounts = typeof accountForecastPayoffRules.$inferSelect & {
+  targetAccountName: string;
+  sourceAccountName: string;
 };
 
 export const calculateInitialPayoffRuleNextDueDate = (startDate: string, monthlyPaymentDay: number) => {
@@ -69,6 +82,104 @@ export const getAccountForecastPayoffRule = async (targetAccountId: string) => {
     .limit(1);
   return rule ?? null;
 };
+
+const getActivePayoffRuleWithAccounts = async (targetAccountId: string): Promise<PayoffRuleWithAccounts | null> => {
+  const [rule] = await db
+    .select({
+      id: accountForecastPayoffRules.id,
+      targetAccountId: accountForecastPayoffRules.targetAccountId,
+      sourceAccountId: accountForecastPayoffRules.sourceAccountId,
+      unusedPaymentTransferAccountId: accountForecastPayoffRules.unusedPaymentTransferAccountId,
+      active: accountForecastPayoffRules.active,
+      monthlyPaymentDay: accountForecastPayoffRules.monthlyPaymentDay,
+      maximumPayment: accountForecastPayoffRules.maximumPayment,
+      startDate: accountForecastPayoffRules.startDate,
+      nextDueDate: accountForecastPayoffRules.nextDueDate,
+      endDate: accountForecastPayoffRules.endDate,
+      createdAt: accountForecastPayoffRules.createdAt,
+      updatedAt: accountForecastPayoffRules.updatedAt,
+      targetAccountName: accounts.name,
+      sourceAccountName: accounts.name
+    })
+    .from(accountForecastPayoffRules)
+    .innerJoin(accounts, eq(accountForecastPayoffRules.targetAccountId, accounts.id))
+    .where(and(eq(accountForecastPayoffRules.targetAccountId, targetAccountId), eq(accountForecastPayoffRules.active, true)))
+    .limit(1);
+  if (!rule) return null;
+
+  const [source] = await db.select({ name: accounts.name }).from(accounts).where(eq(accounts.id, rule.sourceAccountId)).limit(1);
+  return source ? { ...rule, sourceAccountName: source.name } : null;
+};
+
+const effectiveNextDueDate = (rule: Pick<typeof accountForecastPayoffRules.$inferSelect, "nextDueDate" | "startDate" | "monthlyPaymentDay">) =>
+  rule.nextDueDate ?? calculateInitialPayoffRuleNextDueDate(rule.startDate, rule.monthlyPaymentDay);
+
+export const buildPayoffReminderState = async (targetAccountId: string, today = isoToday()) => {
+  const rule = await getActivePayoffRuleWithAccounts(targetAccountId);
+  if (!rule) return null;
+  const nextDueDate = effectiveNextDueDate(rule);
+  return {
+    ruleId: rule.id,
+    targetAccountId: rule.targetAccountId,
+    sourceAccountId: rule.sourceAccountId,
+    nextDueDate,
+    formattedNextDueDate: formatLongDate(nextDueDate),
+    status: nextDueDate <= today ? "due" : "upcoming"
+  };
+};
+
+export const buildPayoffTransferPrefill = async (targetAccountId: string, today = isoToday()) => {
+  const rule = await getActivePayoffRuleWithAccounts(targetAccountId);
+  if (!rule) return null;
+  const projection = await getAccountProjection(targetAccountId, { asOfDate: today, windowDays: 3650 });
+  const payoffItem = projection?.items.find((item) => item.source === "calculated_payoff" && item.payoffRuleId === rule.id);
+
+  return {
+    payoffRuleId: rule.id,
+    date: today,
+    amount: payoffItem ? Math.abs(Number(payoffItem.amount)).toFixed(2) : "",
+    sourceAccountId: rule.sourceAccountId,
+    destinationAccountId: rule.targetAccountId,
+    status: "entered",
+    notes: `Auto-Pay forecast payoff for ${rule.targetAccountName}`
+  };
+};
+
+const advancePayoffRule = async (
+  executor: Pick<typeof db, "select" | "update">,
+  ruleId: string,
+  targetAccountId: string
+) => {
+  const [rule] = await executor
+    .select({
+      id: accountForecastPayoffRules.id,
+      targetAccountId: accountForecastPayoffRules.targetAccountId,
+      nextDueDate: accountForecastPayoffRules.nextDueDate,
+      startDate: accountForecastPayoffRules.startDate,
+      monthlyPaymentDay: accountForecastPayoffRules.monthlyPaymentDay
+    })
+    .from(accountForecastPayoffRules)
+    .where(and(eq(accountForecastPayoffRules.id, ruleId), eq(accountForecastPayoffRules.targetAccountId, targetAccountId)))
+    .limit(1);
+  if (!rule) throw new Error("Payoff rule not found.");
+  const currentDueDate = effectiveNextDueDate(rule);
+  const [updated] = await executor
+    .update(accountForecastPayoffRules)
+    .set({ nextDueDate: nextMonthlyDueDate(currentDueDate), updatedAt: new Date() })
+    .where(eq(accountForecastPayoffRules.id, rule.id))
+    .returning();
+  return updated;
+};
+
+export const skipPayoffRuleOccurrence = async (targetAccountId: string, ruleId: string) =>
+  db.transaction((tx) => advancePayoffRule(tx, ruleId, targetAccountId));
+
+export const createPayoffTransferAndAdvance = async (targetAccountId: string, ruleId: string, input: TransferInput) =>
+  db.transaction(async (tx) => {
+    const transferId = await createTransferRows(tx, input);
+    await advancePayoffRule(tx, ruleId, targetAccountId);
+    return transferId;
+  });
 
 export const listPayoffRuleSourceAccountOptions = async (targetAccountId: string, currentSourceAccountId?: string | null) =>
   db

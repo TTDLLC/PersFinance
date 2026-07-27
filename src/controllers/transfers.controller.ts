@@ -2,6 +2,10 @@ import type { Request, Response } from "express";
 import { asc, eq, or } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { accounts } from "../db/schema.js";
+import {
+  buildPayoffTransferPrefill,
+  createPayoffTransferAndAdvance
+} from "../services/accountForecastPayoffRules.service.js";
 import { createTransfer, deleteTransfer, getTransfer, updateTransfer } from "../services/transfers.service.js";
 import { firstValidationMessage, transferSchema } from "../validation/forms.js";
 
@@ -27,6 +31,7 @@ const renderForm = async (
     view: "accounts/transfer-form",
     accountId,
     transfer,
+    payoffRuleId: transfer.payoffRuleId,
     locked,
     accounts: await formAccounts(
       [transfer.sourceAccountId, transfer.destinationAccountId].filter(
@@ -42,7 +47,15 @@ export const newTransfer = async (req: Request, res: Response) => {
     res.redirect("/accounts");
     return;
   }
-  await renderForm(res, account.id, {
+  const payoffRuleId = typeof req.query.payoffRuleId === "string" ? req.query.payoffRuleId : "";
+  const payoffPrefill = payoffRuleId ? await buildPayoffTransferPrefill(account.id) : null;
+  if (payoffRuleId && !payoffPrefill) {
+    req.flash("error", "Auto-Pay rule not found.");
+    res.redirect(`/accounts/${account.id}/edit`);
+    return;
+  }
+
+  await renderForm(res, account.id, payoffPrefill ?? {
     date: today(),
     amount: "",
     sourceAccountId: account.id,
@@ -59,6 +72,13 @@ export const createAccountTransfer = async (req: Request, res: Response) => {
     return;
   }
   try {
+    const payoffRuleId = typeof req.body.payoffRuleId === "string" ? req.body.payoffRuleId : "";
+    if (payoffRuleId) {
+      await createPayoffTransferAndAdvance(req.params.accountId, payoffRuleId, parsed.data);
+      req.flash("success", "Auto-Pay transfer created. Next scheduled payment advanced.");
+      res.redirect(`/accounts/${req.params.accountId}/forecast`);
+      return;
+    }
     await createTransfer(parsed.data);
     req.flash("success", "Transfer created.");
     res.redirect(registerUrl(req.params.accountId));

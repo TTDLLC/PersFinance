@@ -8,6 +8,7 @@
 <% } %>
 
 <form method="post" action="<%= transfer.id ? `/accounts/${accountId}/register/transfers/${transfer.id}` : `/accounts/${accountId}/register/transfers` %>" class="form grid-form">
+  <% if (payoffRuleId) { %><input type="hidden" name="payoffRuleId" value="<%= payoffRuleId %>"><% } %>
   <label>Date<input type="date" name="date" value="<%= transfer.date || "" %>" required <%= locked ? "disabled" : "" %>></label>
   <label>Amount<input type="number" step="0.01" name="amount" value="<%= transfer.amount || "" %>" required <%= locked ? "disabled" : "" %>></label>
   <label>From Account
