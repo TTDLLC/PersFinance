@@ -619,7 +619,7 @@ export const getAccountProjection = async (accountId: string, input: ProjectionI
       if (targetBalanceBeforePaymentCents <= 0) continue;
 
       const maximumPaymentCents = toCents(rule.maximumPayment);
-      const paymentCents = Math.min(targetBalanceBeforePaymentCents, maximumPaymentCents);
+      const paymentCents = maximumPaymentCents === 0 ? targetBalanceBeforePaymentCents : Math.min(targetBalanceBeforePaymentCents, maximumPaymentCents);
       if (paymentCents <= 0) continue;
 
       const sourceBalanceAfterPaymentCents = (runningBalances.get(rule.sourceAccountId) ?? 0) - paymentCents;

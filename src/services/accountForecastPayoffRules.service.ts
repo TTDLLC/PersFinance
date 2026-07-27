@@ -17,6 +17,31 @@ export type AccountForecastPayoffRuleFormInput = {
 
 const toMoney = (value: number) => value.toFixed(2);
 
+const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+const scheduledDateForMonth = (year: number, month: number, day: number) => {
+  const clampedDay = Math.min(day, daysInMonth(year, month));
+  return `${year.toString().padStart(4, "0")}-${month.toString().padStart(2, "0")}-${clampedDay.toString().padStart(2, "0")}`;
+};
+
+export const calculateInitialPayoffRuleNextDueDate = (startDate: string, monthlyPaymentDay: number) => {
+  const start = new Date(`${startDate}T00:00:00.000Z`);
+  let year = start.getUTCFullYear();
+  let month = start.getUTCMonth() + 1;
+  let scheduledDate = scheduledDateForMonth(year, month, monthlyPaymentDay);
+
+  if (scheduledDate < startDate) {
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+    scheduledDate = scheduledDateForMonth(year, month, monthlyPaymentDay);
+  }
+
+  return scheduledDate;
+};
+
 export const defaultAccountForecastPayoffRuleForm = (targetAccountId?: string) => ({
   id: null,
   targetAccountId: targetAccountId ?? null,
@@ -126,7 +151,8 @@ export const saveAccountForecastPayoffRule = async (
   if (!input.active && !existing) return null;
 
   const fallbackStartDate = existing?.startDate ?? new Date().toISOString().slice(0, 10);
-  const fallbackMaximumPayment = existing?.maximumPayment ?? "1.00";
+  const fallbackMaximumPayment = existing?.maximumPayment ?? "0.00";
+  const startDate = input.startDate ?? fallbackStartDate;
   const values = {
     targetAccountId,
     sourceAccountId: input.sourceAccountId ?? existing?.sourceAccountId ?? "",
@@ -134,7 +160,8 @@ export const saveAccountForecastPayoffRule = async (
     active: input.active,
     monthlyPaymentDay: input.monthlyPaymentDay,
     maximumPayment: input.maximumPayment !== null ? toMoney(input.maximumPayment) : fallbackMaximumPayment,
-    startDate: input.startDate ?? fallbackStartDate,
+    startDate,
+    nextDueDate: existing?.nextDueDate ?? calculateInitialPayoffRuleNextDueDate(startDate, input.monthlyPaymentDay),
     endDate: input.endDate,
     updatedAt: new Date()
   };

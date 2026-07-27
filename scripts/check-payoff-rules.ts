@@ -79,12 +79,15 @@ const main = async () => {
     const zeroCard = await createAccount(`${accountPrefix} Zero Card`, "credit_card", "0.00");
     const creditCard = await createAccount(`${accountPrefix} Credit Card`, "credit_card", "-25.00");
     const inactiveCard = await createAccount(`${accountPrefix} Inactive Card`, "credit_card", "900.00");
+    const unlimitedCard = await createAccount(`${accountPrefix} Unlimited Card`, "credit_card", "2100.00");
+    const nextDueCard = await createAccount(`${accountPrefix} Next Due Card`, "credit_card", "100.00");
+    const shortMonthNextDueCard = await createAccount(`${accountPrefix} Short Month Next Due Card`, "credit_card", "100.00");
     const archivedSource = await createAccount(`${accountPrefix} Archived Source`, "checking", "500.00");
     const emergencyFund = await createAccount(`${accountPrefix} Emergency Fund`, "savings", "100.00");
     const otherAsset = await createAccount(`${accountPrefix} Other Asset`, "other", "25.00");
     await db.update(accounts).set({ active: false }).where(eq(accounts.id, archivedSource.id));
 
-    await saveAccountForecastPayoffRule(fullCard.data.id, {
+    const fullRule = await saveAccountForecastPayoffRule(fullCard.data.id, {
       active: true,
       sourceAccountId: source.data.id,
       unusedPaymentTransferAccountId: null,
@@ -93,6 +96,7 @@ const main = async () => {
       startDate: "2026-01-01",
       endDate: null
     });
+    assert(fullRule?.nextDueDate === "2026-01-20", "New payoff rules should receive an initial next due date.");
     const fullProjection = await getAccountProjection(fullCard.data.id, { asOfDate: "2026-06-15", windowDays: 30 });
     assert(fullProjection?.items.some((item) => item.source === "calculated_payoff" && item.amount === "-900.00"), "Full payoff below cap should generate the exact amount owed.");
     assert(fullProjection?.projectedEndingBalance === "0.00", "Full payoff should bring target balance to zero.");
@@ -103,6 +107,33 @@ const main = async () => {
     assert(partialProjection?.projectedEndingBalance === "600.00", "Partial payoff should leave the unpaid target balance.");
     const sourceProjection = await getAccountProjection(source.data.id, { asOfDate: "2026-06-15", windowDays: 30 });
     assert(sourceProjection?.projectedEndingBalance === "-1400.00", "Source account should decrease for multiple payoff rules and may project negative.");
+
+    await createRule(unlimitedCard.data.id, source.data.id, { maximumPayment: "0.00" });
+    const unlimitedProjection = await getAccountProjection(unlimitedCard.data.id, { asOfDate: "2026-06-15", windowDays: 30 });
+    assert(unlimitedProjection?.items.some((item) => item.source === "calculated_payoff" && item.amount === "-2100.00" && item.maximumPayment === "0.00"), "Maximum payment of zero should pay the full projected payable balance.");
+    assert(unlimitedProjection?.projectedEndingBalance === "0.00", "Unlimited payoff should bring the target balance to zero.");
+
+    const nextDueRule = await saveAccountForecastPayoffRule(nextDueCard.data.id, {
+      active: true,
+      sourceAccountId: source.data.id,
+      unusedPaymentTransferAccountId: null,
+      monthlyPaymentDay: 20,
+      maximumPayment: 0,
+      startDate: "2026-01-21",
+      endDate: null
+    });
+    assert(nextDueRule?.nextDueDate === "2026-02-20", "Initial next due date should advance to the next month when the payment day has passed.");
+
+    const shortMonthNextDueRule = await saveAccountForecastPayoffRule(shortMonthNextDueCard.data.id, {
+      active: true,
+      sourceAccountId: source.data.id,
+      unusedPaymentTransferAccountId: null,
+      monthlyPaymentDay: 31,
+      maximumPayment: 0,
+      startDate: "2026-02-01",
+      endDate: null
+    });
+    assert(shortMonthNextDueRule?.nextDueDate === "2026-02-28", "Initial next due date should clamp to the final calendar day for short months.");
 
     await createRule(zeroCard.data.id, source.data.id);
     const zeroProjection = await getAccountProjection(zeroCard.data.id, { asOfDate: "2026-06-15", windowDays: 30 });

@@ -120,7 +120,7 @@ export const accountForecastPayoffRuleSchema = z
       .default(1),
     maximumPayment: z.preprocess(
       (value) => (value === "" || value === undefined ? null : value),
-      numberFromForm("Maximum payment").positive("Maximum payment must be greater than zero.").nullable()
+      numberFromForm("Maximum payment").min(0, "Maximum payment cannot be negative.").nullable()
     ),
     startDate: z.preprocess(
       (value) => (value === "" || value === undefined ? null : value),

@@ -85,6 +85,13 @@
       "when": 1785085200000,
       "tag": "0011_payoff_rule_unused_transfer",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1785175200000,
+      "tag": "0012_payoff_rule_unlimited_and_next_due",
+      "breakpoints": true
     }
   ]
 }

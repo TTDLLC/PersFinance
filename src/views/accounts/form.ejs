@@ -31,7 +31,7 @@
     <% const payoffRule = payoffRuleState.rule || {}; %>
     <div class="panel full">
       <h2>Forecast Payoff Rule</h2>
-      <p>This affects forecasts only. PersFinance recalculates the payment from the projected balance, caps it at the maximum, and does not create a transaction.</p>
+      <p>This affects forecasts only. PersFinance recalculates the payment from the projected balance, caps it at the maximum, and does not create a transaction. Enter $0.00 to always pay the full projected balance.</p>
     </div>
     <label>
       Enable forecast payoff rule
@@ -55,7 +55,7 @@
       <span class="field-help">When the calculated Auto-Payoff payment is less than the configured maximum payment, forecast the unused portion as a transfer into the selected asset account.</span>
     </label>
     <label>Monthly payment day<input type="number" min="1" max="31" name="payoffRuleMonthlyPaymentDay" value="<%= payoffRule.monthlyPaymentDay || 1 %>"></label>
-    <label>Maximum payment<input type="number" step="0.01" min="0.01" name="payoffRuleMaximumPayment" value="<%= payoffRule.maximumPayment || "" %>"></label>
+    <label>Maximum payment<input type="number" step="0.01" min="0" name="payoffRuleMaximumPayment" value="<%= payoffRule.maximumPayment || "" %>"></label>
     <label>Start date<input type="date" name="payoffRuleStartDate" value="<%= payoffRule.startDate || "" %>"></label>
     <label>Optional end date<input type="date" name="payoffRuleEndDate" value="<%= payoffRule.endDate || "" %>"></label>
   <% } %>

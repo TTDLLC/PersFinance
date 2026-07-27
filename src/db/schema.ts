@@ -99,6 +99,7 @@ export const accountForecastPayoffRules = pgTable(
     monthlyPaymentDay: integer("monthly_payment_day").notNull(),
     maximumPayment: numeric("maximum_payment", { precision: 12, scale: 2 }).notNull(),
     startDate: date("start_date").notNull(),
+    nextDueDate: date("next_due_date"),
     endDate: date("end_date"),
     ...timestamps
   },
@@ -117,9 +118,9 @@ export const accountForecastPayoffRules = pgTable(
       "account_forecast_payoff_rules_monthly_payment_day_check",
       sql`${table.monthlyPaymentDay} between 1 and 31`
     ),
-    positiveMaximumPaymentCheck: check(
-      "account_forecast_payoff_rules_positive_maximum_payment_check",
-      sql`${table.maximumPayment} > 0`
+    nonnegativeMaximumPaymentCheck: check(
+      "account_forecast_payoff_rules_nonnegative_maximum_payment_check",
+      sql`${table.maximumPayment} >= 0`
     ),
     dateRangeCheck: check(
       "account_forecast_payoff_rules_date_range_check",
