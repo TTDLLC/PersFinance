@@ -24,6 +24,13 @@
   </div>
 </section>
 
+<% if (statement.notes && statement.notes.trim()) { %>
+  <section class="statement-notes">
+    <h2>Notes</h2>
+    <p><%= statement.notes %></p>
+  </section>
+<% } %>
+
 <table>
   <thead>
     <tr>

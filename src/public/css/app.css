@@ -472,10 +472,18 @@ button:disabled {
   margin: 0;
 }
 
+.danger-text {
+  color: var(--danger);
+}
+
 .danger {
   background: var(--danger);
   border-color: var(--danger);
   margin-top: 16px;
+}
+
+.statement-notes p {
+  white-space: pre-wrap;
 }
 
 .form {
@@ -1283,6 +1291,39 @@ summary {
   color: #8f2828;
   margin-bottom: 18px;
   padding: 12px 14px;
+}
+
+.payoff-reminder {
+  border-radius: 8px;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+}
+
+.payoff-reminder p {
+  margin: 0 0 10px;
+}
+
+.payoff-reminder .form-actions {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.payoff-reminder .form-actions form {
+  margin: 0;
+}
+
+.payoff-reminder-upcoming {
+  background: #fff8e6;
+  border: 1px solid #e7c66a;
+  color: #694f0b;
+}
+
+.payoff-reminder-due {
+  background: #fff0f0;
+  border: 1px solid #e5b3b3;
+  color: #8f2828;
 }
 
 .scenario-overlay-banner {

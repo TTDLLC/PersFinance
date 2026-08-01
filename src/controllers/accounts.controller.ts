@@ -2,8 +2,14 @@ import type { Request, Response } from "express";
 import { asc, eq } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { accounts } from "../db/schema.js";
+import {
+  buildPayoffReminderState,
+  buildPayoffRuleFormState,
+  saveAccountForecastPayoffRule,
+  skipPayoffRuleOccurrence
+} from "../services/accountForecastPayoffRules.service.js";
 import { Accounts } from "../services/accounts.service.js";
-import { accountSchema, accountTypes, firstValidationMessage } from "../validation/forms.js";
+import { accountForecastPayoffRuleSchema, accountSchema, accountTypes, firstValidationMessage } from "../validation/forms.js";
 import { archiveToggleHref } from "./archiveToggle.js";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -26,6 +32,16 @@ const accountGroupLabels: Record<(typeof accountGroupOrder)[number], string> = {
 };
 const accountGroupKey = (type: string): (typeof accountGroupOrder)[number] =>
   type === "checking" || type === "savings" || type === "credit_card" || type === "loan" ? type : "other";
+
+const payoffRuleBody = (body: Record<string, unknown>) => ({
+  active: body.payoffRuleActive,
+  sourceAccountId: body.payoffRuleSourceAccountId,
+  unusedPaymentTransferAccountId: body.payoffRuleUnusedPaymentTransferAccountId,
+  monthlyPaymentDay: body.payoffRuleMonthlyPaymentDay,
+  maximumPayment: body.payoffRuleMaximumPayment,
+  startDate: body.payoffRuleStartDate,
+  endDate: body.payoffRuleEndDate
+});
 
 export const listAccounts = async (req: Request, res: Response) => {
   const showArchived = queryFlag(req.query.showArchived, false);
@@ -56,7 +72,9 @@ export const newAccount = (_req: Request, res: Response) => {
     view: "accounts/form",
     account: { startingInformationDate: today() },
     accountTypes,
-    startingInformationState: { editable: true, warning: false, transactionCount: 0, statementCount: 0 }
+    startingInformationState: { editable: true, warning: false, transactionCount: 0, statementCount: 0 },
+    payoffRuleState: { eligible: false, rule: null, sourceAccounts: [], unusedPaymentTransferAccounts: [] },
+    payoffReminder: null
   });
 };
 
@@ -69,7 +87,9 @@ export const createAccount = async (req: Request, res: Response) => {
       view: "accounts/form",
       account: req.body,
       accountTypes,
-      startingInformationState: { editable: true, warning: false, transactionCount: 0, statementCount: 0 }
+      startingInformationState: { editable: true, warning: false, transactionCount: 0, statementCount: 0 },
+      payoffRuleState: { eligible: false, rule: null, sourceAccounts: [], unusedPaymentTransferAccounts: [] },
+      payoffReminder: null
     });
     return;
   }
@@ -103,7 +123,9 @@ export const editAccount = async (req: Request, res: Response) => {
     view: "accounts/form",
     account: account.data,
     accountTypes,
-    startingInformationState: await account.canEditStartingInformation()
+    startingInformationState: await account.canEditStartingInformation(),
+    payoffRuleState: await buildPayoffRuleFormState(account.data),
+    payoffReminder: await buildPayoffReminderState(account.data.id)
   });
 };
 
@@ -117,6 +139,7 @@ export const updateAccount = async (req: Request, res: Response) => {
 
   const startingInformationState = await account.canEditStartingInformation();
   const parsed = accountSchema.safeParse(req.body);
+  const payoffRuleParsed = accountForecastPayoffRuleSchema.safeParse(payoffRuleBody(req.body));
   if (!parsed.success) {
     req.flash("error", firstValidationMessage(parsed.error));
     res.status(422).render("layout", {
@@ -124,7 +147,35 @@ export const updateAccount = async (req: Request, res: Response) => {
       view: "accounts/form",
       account: { ...req.body, id: req.params.id, active: true },
       accountTypes,
-      startingInformationState
+      startingInformationState,
+      payoffRuleState: await buildPayoffRuleFormState(account.data),
+      payoffReminder: await buildPayoffReminderState(account.data.id)
+    });
+    return;
+  }
+  if (!payoffRuleParsed.success) {
+    req.flash("error", firstValidationMessage(payoffRuleParsed.error));
+    res.status(422).render("layout", {
+      title: "Edit Account",
+      view: "accounts/form",
+      account: { ...req.body, id: req.params.id, active: true },
+      accountTypes,
+      startingInformationState,
+      payoffRuleState: {
+        ...(await buildPayoffRuleFormState(account.data)),
+        rule: {
+          id: null,
+          targetAccountId: req.params.id,
+          sourceAccountId: String(req.body.payoffRuleSourceAccountId ?? ""),
+          unusedPaymentTransferAccountId: String(req.body.payoffRuleUnusedPaymentTransferAccountId ?? ""),
+          active: req.body.payoffRuleActive === "on",
+          monthlyPaymentDay: req.body.payoffRuleMonthlyPaymentDay || 1,
+          maximumPayment: req.body.payoffRuleMaximumPayment || "",
+          startDate: req.body.payoffRuleStartDate || today(),
+          endDate: req.body.payoffRuleEndDate || ""
+        }
+      },
+      payoffReminder: await buildPayoffReminderState(account.data.id)
     });
     return;
   }
@@ -145,7 +196,24 @@ export const updateAccount = async (req: Request, res: Response) => {
     updateValues.statementChainBalance = toMoney(data.startingInformationBalance);
   }
 
-  await db.update(accounts).set(updateValues).where(eq(accounts.id, req.params.id));
+  try {
+    await db.transaction(async (tx) => {
+      await tx.update(accounts).set(updateValues).where(eq(accounts.id, req.params.id));
+    });
+    await saveAccountForecastPayoffRule(req.params.id, payoffRuleParsed.data);
+  } catch (error) {
+    req.flash("error", error instanceof Error ? error.message : "Could not update account.");
+    res.status(422).render("layout", {
+      title: "Edit Account",
+      view: "accounts/form",
+      account: { ...req.body, id: req.params.id, active: true },
+      accountTypes,
+      startingInformationState,
+      payoffRuleState: await buildPayoffRuleFormState(account.data),
+      payoffReminder: await buildPayoffReminderState(account.data.id)
+    });
+    return;
+  }
   req.flash("success", "Account updated.");
   res.redirect("/accounts");
 };
@@ -154,4 +222,15 @@ export const archiveAccount = async (req: Request, res: Response) => {
   await db.update(accounts).set({ active: false, updatedAt: new Date() }).where(eq(accounts.id, req.params.id));
   req.flash("success", "Account archived.");
   res.redirect("/accounts");
+};
+
+export const skipPayoffRule = async (req: Request, res: Response) => {
+  try {
+    await skipPayoffRuleOccurrence(req.params.id, String(req.body.payoffRuleId ?? ""));
+    req.flash("success", "Auto-Pay skipped. Next scheduled payment advanced.");
+    res.redirect(`/accounts/${req.params.id}/forecast`);
+  } catch (error) {
+    req.flash("error", error instanceof Error ? error.message : "Could not skip Auto-Pay.");
+    res.redirect(`/accounts/${req.params.id}/edit`);
+  }
 };

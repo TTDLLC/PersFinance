@@ -43,13 +43,14 @@
       </div>
     </div>
 
+    <label class="reconciliation-notes">Notes<textarea name="notes"><%= reconciliation.preview.notes || "" %></textarea></label>
+
     <div class="form-actions reconciliation-actions">
       <a class="button secondary-button" href="/accounts/<%= reconciliation.account.id %>/statements">Cancel</a>
       <button type="submit" data-complete-reconciliation <%= Number(reconciliation.preview.difference) === 0 ? "" : "disabled" %>>Complete Reconciliation</button>
     </div>
   </section>
 
-  <label class="reconciliation-notes">Notes<textarea name="notes"></textarea></label>
   <p class="field-help">Tip: Shift-click a transaction to select or clear the full range from the last transaction you clicked.</p>
 
   <table>

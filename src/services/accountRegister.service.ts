@@ -3,6 +3,7 @@ import type { RegisterStatus } from "./account.service.js";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { transactions } from "../db/schema.js";
+import { isStatementAttentionNeeded } from "./businessDate.service.js";
 import { getTagsForTransactions, type TransactionTag } from "./transactionTags.service.js";
 
 export const registerStatuses = ["entered", "pending", "cleared", "void"] as const;
@@ -74,6 +75,7 @@ export const getAccountRegister = async (
     view: allStatusesSelected ? "all" : statuses.join(","),
     statementBalance: toNumber(account.getStatementBalance()),
     displayLastReconciledDate: account.getDisplayStatementDate(),
+    lastReconciledNeedsAttention: isStatementAttentionNeeded(account.getDisplayStatementDate()),
     rows: displayRows
   };
 };

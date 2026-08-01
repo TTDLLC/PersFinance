@@ -88,6 +88,47 @@ export const accounts = pgTable("accounts", {
   ...timestamps
 });
 
+export const accountForecastPayoffRules = pgTable(
+  "account_forecast_payoff_rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    targetAccountId: uuid("target_account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+    sourceAccountId: uuid("source_account_id").notNull().references(() => accounts.id, { onDelete: "restrict" }),
+    unusedPaymentTransferAccountId: uuid("unused_payment_transfer_account_id").references(() => accounts.id, { onDelete: "set null" }),
+    active: boolean("active").notNull().default(true),
+    monthlyPaymentDay: integer("monthly_payment_day").notNull(),
+    maximumPayment: numeric("maximum_payment", { precision: 12, scale: 2 }).notNull(),
+    startDate: date("start_date").notNull(),
+    nextDueDate: date("next_due_date"),
+    endDate: date("end_date"),
+    ...timestamps
+  },
+  (table) => ({
+    targetIdx: index("account_forecast_payoff_rules_target_idx").on(table.targetAccountId),
+    sourceIdx: index("account_forecast_payoff_rules_source_idx").on(table.sourceAccountId),
+    unusedPaymentTransferIdx: index("account_forecast_payoff_rules_unused_transfer_idx").on(table.unusedPaymentTransferAccountId),
+    activeTargetUnique: uniqueIndex("account_forecast_payoff_rules_active_target_unique")
+      .on(table.targetAccountId)
+      .where(sql`${table.active} = true`),
+    distinctAccountsCheck: check(
+      "account_forecast_payoff_rules_distinct_accounts_check",
+      sql`${table.sourceAccountId} <> ${table.targetAccountId}`
+    ),
+    monthlyPaymentDayCheck: check(
+      "account_forecast_payoff_rules_monthly_payment_day_check",
+      sql`${table.monthlyPaymentDay} between 1 and 31`
+    ),
+    nonnegativeMaximumPaymentCheck: check(
+      "account_forecast_payoff_rules_nonnegative_maximum_payment_check",
+      sql`${table.maximumPayment} >= 0`
+    ),
+    dateRangeCheck: check(
+      "account_forecast_payoff_rules_date_range_check",
+      sql`${table.endDate} is null or ${table.endDate} >= ${table.startDate}`
+    )
+  })
+);
+
 export const accountStatements = pgTable(
   "account_statements",
   {

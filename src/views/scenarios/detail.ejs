@@ -58,7 +58,12 @@
           <h2>Scenario Items</h2>
           <span class="hint">Promoted items stay here as the scenario record.</span>
         </div>
-        <a class="button secondary-button" href="<%= archivedItemsToggleHref %>"><%= showArchivedItems ? "Hide Archived" : "Show Archived" %></a>
+        <form method="get" action="/scenarios/<%= scenario.id %>" data-auto-submit-filter>
+          <label class="checkbox">
+            <input type="checkbox" name="showArchived" value="true" <%= showArchivedItems ? "checked" : "" %>>
+            Show Archived
+          </label>
+        </form>
       </div>
       <form id="scenario-item-selection-form" method="post" action="/scenarios/<%= scenario.id %>/items/promote" data-scenario-selection-form></form>
       <div class="bulk-toolbar scenario-bulk-toolbar" data-scenario-selection-toolbar>

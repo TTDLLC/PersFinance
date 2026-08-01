@@ -5,6 +5,7 @@ import {
   editAccount,
   listAccounts,
   newAccount,
+  skipPayoffRule,
   updateAccount
 } from "../controllers/accounts.controller.js";
 import {
@@ -70,4 +71,5 @@ accountsRoutes.get("/:accountId/statements", listAccountStatements);
 accountsRoutes.get("/:accountId/statements/:statementId", showAccountStatement);
 accountsRoutes.get("/:id/edit", editAccount);
 accountsRoutes.post("/:id", updateAccount);
+accountsRoutes.post("/:id/payoff-rule/skip", skipPayoffRule);
 accountsRoutes.post("/:id/archive", archiveAccount);

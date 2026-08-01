@@ -1,7 +1,7 @@
 <section class="page-header row">
   <div>
     <h1><%= register.account.name %> Register</h1>
-    <p>
+    <p class="<%= register.lastReconciledNeedsAttention ? "danger-text" : "" %>">
       <% if (register.displayLastReconciledDate) { %>
         Reconciled on <%= register.displayLastReconciledDate %>, Balance: <%= money(register.balance.statementBalance) %>
       <% } else { %>
@@ -17,6 +17,8 @@
     <a class="button secondary-button" href="/accounts/<%= register.account.id %>/edit">Account Settings</a>
   </div>
 </section>
+
+<%- include("partials/payoff-reminder", { payoffReminder }) %>
 
 <section class="table-panel register-panel">
   <% const dateParts = (dateValue) => { const [year, month, day] = String(dateValue).split("-").map(Number); const date = new Date(Date.UTC(year, month - 1, day)); return { month: date.toLocaleString("en-US", { month: "short", timeZone: "UTC" }).toUpperCase(), day: String(day).padStart(2, "0") }; }; %>
