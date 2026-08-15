@@ -22,6 +22,7 @@ import {
 import {
   archiveScenarioCommitment,
   createScenarioCommitment,
+  getScenarioCreditDebitSummary,
   getScenarioCommitment,
   isScenarioCommitmentPromotable,
   listScenarioCommitments,
@@ -106,6 +107,7 @@ scenariosRoutes.get("/:id", async (req, res, next) => {
       view: "scenarios/detail",
       scenario,
       accounts: await getScenarioAccountOptions(scenario.id),
+      creditDebitSummary: await getScenarioCreditDebitSummary(scenario.id),
       items: await listScenarioCommitments(scenario.id, { includeInactive: showArchivedItems }),
       showArchivedItems,
       archivedItemsToggleHref: archiveToggleHref(`/scenarios/${scenario.id}`, req.query, showArchivedItems, { aliases: ["showAll"] })

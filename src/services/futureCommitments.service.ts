@@ -14,6 +14,8 @@ export type CommitmentFilters = {
 const toMoney = (value: number) => value.toFixed(2);
 export const isoToday = () => new Date().toISOString().slice(0, 10);
 
+const toCents = (value: string | number | null | undefined) => Math.round(Number(value ?? 0) * 100);
+
 const addMonths = (date: string, months: number) => {
   const [year, month, day] = date.split("-").map(Number);
   const target = new Date(Date.UTC(year, month - 1 + months, 1));
@@ -290,6 +292,73 @@ export const listScenarioCommitments = async (scenarioId: string, options?: { in
     .leftJoin(transferToAccounts, eq(futureCommitments.transferToAccountId, transferToAccounts.id))
     .where(and(...conditions))
     .orderBy(desc(futureCommitments.active), asc(futureCommitments.nextDueDate), asc(futureCommitments.name));
+};
+
+export type ScenarioCreditDebitSummary = {
+  credit: string;
+  debit: string;
+  recurrenceHorizon: string | null;
+};
+
+const formatSummaryDate = (date: string) => {
+  const [year, month, day] = date.split("-").map(Number);
+  return `${month}/${day}/${year}`;
+};
+
+export const getScenarioCreditDebitSummary = async (scenarioId: string): Promise<ScenarioCreditDebitSummary> => {
+  const rows = await db
+    .select({
+      amount: futureCommitments.amount,
+      frequency: futureCommitments.frequency,
+      nextDueDate: futureCommitments.nextDueDate,
+      endDate: futureCommitments.endDate
+    })
+    .from(futureCommitments)
+    .where(and(eq(futureCommitments.scenarioId, scenarioId), eq(futureCommitments.active, true)));
+
+  const earliestDate = rows.reduce<string | null>(
+    (earliest, row) => (!earliest || row.nextDueDate < earliest ? row.nextDueDate : earliest),
+    null
+  );
+  const recurringRows = rows.filter((row) => row.frequency !== "once");
+  const oneYearHorizon = earliestDate ? advanceDueDate(earliestDate, "yearly") : null;
+  const latestRecurrenceEndDate = recurringRows.reduce<string | null>(
+    (latest, row) => (row.endDate && (!latest || row.endDate > latest) ? row.endDate : latest),
+    null
+  );
+  const horizon =
+    oneYearHorizon && latestRecurrenceEndDate && latestRecurrenceEndDate > oneYearHorizon
+      ? latestRecurrenceEndDate
+      : oneYearHorizon;
+
+  let creditCents = 0;
+  let debitCents = 0;
+  const addAmount = (amount: string) => {
+    const cents = toCents(amount);
+    if (cents >= 0) creditCents += cents;
+    else debitCents += Math.abs(cents);
+  };
+
+  for (const row of rows) {
+    if (row.frequency === "once" || !horizon) {
+      addAmount(row.amount);
+      continue;
+    }
+
+    let occurrenceDate = row.nextDueDate;
+    while (occurrenceDate <= horizon && (!row.endDate || occurrenceDate <= row.endDate)) {
+      addAmount(row.amount);
+      const nextDueDate = advanceDueDate(occurrenceDate, row.frequency);
+      if (!nextDueDate || nextDueDate === occurrenceDate) break;
+      occurrenceDate = nextDueDate;
+    }
+  }
+
+  return {
+    credit: toMoney(creditCents / 100),
+    debit: toMoney(debitCents / 100),
+    recurrenceHorizon: recurringRows.length && horizon ? formatSummaryDate(horizon) : null
+  };
 };
 
 export const listScenarioAccounts = async (scenarioId: string) =>

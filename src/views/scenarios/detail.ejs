@@ -41,6 +41,21 @@
           <dd><%= scenario && scenario.notes ? scenario.notes : '—' %></dd>
         </div>
       </dl>
+      <% if (typeof creditDebitSummary !== "undefined" && creditDebitSummary) { %>
+        <div class="scenario-credit-debit-summary">
+          <div>
+            <span class="scenario-total-label">Credit</span>
+            <span class="amount positive"><%= money(creditDebitSummary.credit) %></span>
+          </div>
+          <div>
+            <span class="scenario-total-label">Debit</span>
+            <span class="amount negative"><%= money(creditDebitSummary.debit) %></span>
+          </div>
+          <% if (creditDebitSummary.recurrenceHorizon) { %>
+            <p class="hint">Recurring items calculated to <%= creditDebitSummary.recurrenceHorizon %></p>
+          <% } %>
+        </div>
+      <% } %>
       <div class="form-actions">
         <a class="button" href="/scenarios/<%= scenario.id %>/edit">Edit Details</a>
         <% if (scenario.active) { %>

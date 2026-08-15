@@ -4,7 +4,7 @@ import { app } from "../src/app.js";
 import { db, pool } from "../src/db/index.js";
 import { accounts, accountStatements, futureCommitments, scenarios, transactions, users } from "../src/db/schema.js";
 import { Accounts } from "../src/services/accounts.service.js";
-import { getOverdueCommitments, listScenarioCommitments } from "../src/services/futureCommitments.service.js";
+import { getOverdueCommitments, getScenarioCreditDebitSummary, listScenarioCommitments } from "../src/services/futureCommitments.service.js";
 import { getAccountProjection } from "../src/services/projections.service.js";
 
 const scenarioPrefix = "Step 4.5 Smoke Scenario";
@@ -215,6 +215,71 @@ const main = async () => {
     assert(shownArchivedFilterDetail.html.includes("Archived"), "Revealed archived scenario items should keep archived visual indication.");
     const hiddenAgainDetail = await getHtml(`${server.baseUrl}/scenarios/${scenario.id}`, cookie);
     assert(!hiddenAgainDetail.html.includes(archivedItemName), "Turning Show Archived off should hide archived scenario items again.");
+
+    const summaryScenarioResponse = await postForm(
+      `${server.baseUrl}/scenarios`,
+      cookie,
+      new URLSearchParams({
+        name: `${scenarioPrefix} Summary`,
+        description: "Credit debit summary",
+        notes: "Summary calculation fixture",
+        active: "on"
+      })
+    );
+    assert(summaryScenarioResponse.status === 302, "Scenario summary fixture creation should redirect.");
+    const [summaryScenario] = await db.select().from(scenarios).where(eq(scenarios.name, `${scenarioPrefix} Summary`));
+    assert(summaryScenario, "Scenario summary fixture should be created.");
+
+    const summaryItems = [
+      { name: "One-time credit", amount: "100.00", frequency: "once", nextDueDate: "2026-08-15", startDate: "2026-08-15", endDate: "" },
+      { name: "One-time debit", amount: "-40.00", frequency: "once", nextDueDate: "2026-08-20", startDate: "2026-08-20", endDate: "" },
+      { name: "Finite recurring debit", amount: "-10.00", frequency: "monthly", nextDueDate: "2026-08-15", startDate: "2026-08-15", endDate: "2026-10-15" },
+      { name: "Open-ended recurring credit", amount: "5.00", frequency: "biweekly", nextDueDate: "2026-08-15", startDate: "2026-08-15", endDate: "" },
+      { name: "Long horizon recurring credit", amount: "10.00", frequency: "yearly", nextDueDate: "2026-08-15", startDate: "2026-08-15", endDate: "2028-12-15" },
+      { name: "Archived summary credit", amount: "999.00", frequency: "once", nextDueDate: "2026-08-15", startDate: "2026-08-15", endDate: "" }
+    ];
+
+    for (const item of summaryItems) {
+      const response = await postForm(
+        `${server.baseUrl}/scenarios/${summaryScenario.id}/items`,
+        cookie,
+        new URLSearchParams({
+          name: item.name,
+          accountId: checking.id,
+          amount: item.amount,
+          frequency: item.frequency,
+          nextDueDate: item.nextDueDate,
+          startDate: item.startDate,
+          endDate: item.endDate,
+          notes: "",
+          payeeId: "",
+          categoryId: "",
+          active: "true"
+        })
+      );
+      assert(response.status === 302, `Scenario summary item ${item.name} creation should redirect.`);
+    }
+
+    const summaryArchivedItem = (await listScenarioCommitments(summaryScenario.id)).find((item) => item.name === "Archived summary credit");
+    assert(summaryArchivedItem, "Archived summary item fixture should exist before archiving.");
+    await postForm(`${server.baseUrl}/scenarios/${summaryScenario.id}/items/${summaryArchivedItem.id}/archive`, cookie, new URLSearchParams());
+    const summaryPromotedItem = (await listScenarioCommitments(summaryScenario.id)).find((item) => item.name === "One-time credit");
+    assert(summaryPromotedItem, "Promoted summary item fixture should exist before promotion.");
+    const summaryPromoteResponse = await postForm(
+      `${server.baseUrl}/scenarios/${summaryScenario.id}/items/promote`,
+      cookie,
+      new URLSearchParams({ itemIds: summaryPromotedItem.id })
+    );
+    assert(summaryPromoteResponse.status === 302, "Promoted summary item should redirect.");
+    const creditDebitSummary = await getScenarioCreditDebitSummary(summaryScenario.id);
+    assert(creditDebitSummary.credit === "435.00", "Credit summary should include one-time, finite/open-ended recurring, and promoted active items.");
+    assert(creditDebitSummary.debit === "70.00", "Debit summary should include active negative items as a positive total and exclude archived items.");
+    assert(creditDebitSummary.recurrenceHorizon === "12/15/2028", "Recurring summary label should use the later scenario-wide horizon.");
+    const summaryDetail = await getHtml(`${server.baseUrl}/scenarios/${summaryScenario.id}`, cookie);
+    assert(summaryDetail.html.includes("Credit") && summaryDetail.html.includes("$435.00"), "Scenario detail should render the Credit total.");
+    assert(summaryDetail.html.includes("Debit") && summaryDetail.html.includes("$70.00"), "Scenario detail should render the Debit total.");
+    assert(summaryDetail.html.includes("Recurring items calculated to 12/15/2028"), "Scenario detail should render the recurrence horizon label.");
+    assert(!summaryDetail.html.includes("$999.00"), "Scenario detail summary should not include archived item totals.");
 
     const commitmentsBeforePromotion = await getHtml(`${server.baseUrl}/commitments`, cookie);
     assert(!commitmentsBeforePromotion.html.includes(`${commitmentPrefix} Resort`), "Future Commitments list should hide scenario-only items.");

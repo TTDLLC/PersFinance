@@ -740,6 +740,32 @@ textarea {
   grid-column: span 2;
 }
 
+.scenario-credit-debit-summary {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  justify-content: flex-end;
+  margin-top: 22px;
+}
+
+.scenario-credit-debit-summary > div {
+  align-items: baseline;
+  display: flex;
+  gap: 8px;
+}
+
+.scenario-credit-debit-summary .hint {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: right;
+}
+
+.scenario-total-label {
+  color: var(--muted);
+  font-weight: 700;
+}
+
 .card h2 {
   font-size: 18px;
   margin: 0 0 12px;
@@ -1453,5 +1479,14 @@ summary {
 
   .scenario-summary-field-wide {
     grid-column: auto;
+  }
+
+  .scenario-credit-debit-summary {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .scenario-credit-debit-summary .hint {
+    text-align: left;
   }
 }
